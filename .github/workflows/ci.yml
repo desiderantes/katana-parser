@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip
+          python3 -m pip install --break-system-packages 'meson>=1.10'
+
+      - name: Configure and build (C23)
+        env:
+          CC: gcc-14
+        run: |
+          meson setup build
+          meson compile -C build
+          meson test -C build --print-errorlogs
+
+      - name: Build and test with ASan + UBSan
+        env:
+          CC: gcc-14
+        run: |
+          meson setup build-san -Db_sanitize=address,undefined
+          meson compile -C build-san
+          meson test -C build-san --print-errorlogs
+
+  dist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip
+          python3 -m pip install --break-system-packages 'meson>=1.10'
+
+      - name: Build and verify dist tarball
+        env:
+          CC: gcc-14
+        run: |
+          meson setup build
+          meson dist -C build
+
+      - name: Verify tarball builds without flex or bison
+        env:
+          CC: gcc-14
+        run: |
+          sudo apt-get remove -y flex bison
+          mkdir dist-check
+          tar -xf build/meson-dist/katana-*.tar.xz -C dist-check --strip-components=1
+          meson setup dist-check/build dist-check
+          meson compile -C dist-check/build
+          meson test -C dist-check/build --print-errorlogs
+
+  css-parsing-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout SimonSapin/css-parsing-tests
+        uses: actions/checkout@v4
+        with:
+          repository: SimonSapin/css-parsing-tests
+          path: css-parsing-tests
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip
+          python3 -m pip install --break-system-packages 'meson>=1.10'
+
+      - name: Build libkatana
+        env:
+          CC: gcc-14
+        run: |
+          meson setup build
+          meson compile -C build
+
+      - name: Run css-parsing-tests scorecard
+        run: |
+          ./build/css_parsing_tests \
+            --tests-dir css-parsing-tests \
+            --summary "$GITHUB_STEP_SUMMARY"

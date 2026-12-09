@@ -26,13 +26,12 @@ Wishlist:
 Installation
 ============
 
-To build and install the library, issue the standard UNIX incantation from the root of the distribution:
+To build and install the library with [Meson](https://mesonbuild.com/) (>= 1.10) and a C23-capable compiler (Flex and Bison are only needed when building from git; release tarballs include the generated parser sources):
 
 ```bash
-$ ./autogen.sh
-$ ./configure CFLAGS="-std=c99"
-$ make
-$ sudo make install
+$ meson setup build
+$ meson compile -C build
+$ sudo meson install -C build
 ```
 
 Katana comes with full pkg-config support, so you can use the pkg-config to print the flags needed to link your program against it:

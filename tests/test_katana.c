@@ -1,0 +1,183 @@
+/*
+ * Copyright © 2026 Mario Daniel Ruiz Saavedra <desiderantes93@gmail.com>
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ *
+ * Author: Mario Daniel Ruiz Saavedra <desiderantes93@gmail.com>
+ */
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "katana.h"
+
+static KatanaOutput* parse_str(const char* css, KatanaParserMode mode)
+{
+    KatanaOutput* out = katana_parse(css, strlen(css), mode);
+    assert(out != nullptr);
+    assert(out->mode == mode);
+    return out;
+}
+
+static void test_stylesheet_rules(void)
+{
+    const char* css =
+        "@charset \"UTF-8\";\n"
+        "@import url(\"reset.css\") screen and (min-width: 600px);\n"
+        "body, #main > .card[data-id^=\"x\"]:nth-child(2n+1):not(.hidden) {\n"
+        "  color: #ff00aa !important;\n"
+        "  width: calc(100% - 20px);\n"
+        "}\n"
+        "@media only screen and (min-width: 768px) { .grid { display: flex; } }\n"
+        "@keyframes spin { from { opacity: 0; } 50% { opacity: 0.5; } to { opacity: 1; } }\n"
+        "@font-face { font-family: \"Inter\"; src: url(inter.woff2); }\n";
+
+    KatanaOutput* out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr);
+    assert(out->stylesheet->imports.length == 1);
+    assert(out->stylesheet->rules.length == 4);
+    assert(out->errors.length == 0);
+
+    KatanaImportRule* imp = out->stylesheet->imports.data[0];
+    assert(imp->base.type == KatanaRuleImport);
+    assert(strcmp(imp->href, "reset.css") == 0);
+    assert(imp->medias != nullptr && imp->medias->length == 1);
+
+    KatanaStyleRule* style = out->stylesheet->rules.data[0];
+    assert(style->base.type == KatanaRuleStyle);
+    assert(style->selectors->length == 2);
+    assert(style->declarations->length == 2);
+
+    KatanaDeclaration* d0 = style->declarations->data[0];
+    assert(strcmp(d0->property, "color") == 0);
+    assert(d0->important == true);
+
+    KatanaMediaRule* media = out->stylesheet->rules.data[1];
+    assert(media->base.type == KatanaRuleMedia);
+    assert(media->rules->length == 1);
+
+    KatanaKeyframesRule* kf = out->stylesheet->rules.data[2];
+    assert(kf->base.type == KatanaRuleKeyframes);
+    assert(strcmp(kf->name, "spin") == 0);
+    assert(kf->keyframes->length == 3);
+
+    KatanaFontFaceRule* ff = out->stylesheet->rules.data[3];
+    assert(ff->base.type == KatanaRuleFontFace);
+    assert(ff->declarations->length == 2);
+
+    katana_destroy_output(out);
+}
+
+static void test_fragment_modes(void)
+{
+    KatanaOutput* out = parse_str("div.card > h1::before { content: \"hi\"; }", KatanaParserModeRule);
+    assert(out->rule != nullptr && out->rule->type == KatanaRuleStyle);
+    katana_destroy_output(out);
+
+    out = parse_str("50% { opacity: 0.5; }", KatanaParserModeKeyframeRule);
+    assert(out->keyframe != nullptr && out->keyframe->declarations->length == 1);
+    katana_destroy_output(out);
+
+    out = parse_str("from, 25%, 75%, to", KatanaParserModeKeyframeKeyList);
+    assert(out->keyframe_keys != nullptr && out->keyframe_keys->length == 4);
+    katana_destroy_output(out);
+
+    out = parse_str("screen and (min-width: 500px), print", KatanaParserModeMediaList);
+    assert(out->medias != nullptr && out->medias->length == 2);
+    katana_destroy_output(out);
+
+    out = parse_str("1px solid rgba(10, 20, 30, 0.5)", KatanaParserModeValue);
+    assert(out->values != nullptr && out->values->length == 3);
+    katana_destroy_output(out);
+
+    out = parse_str("ul > li.active + li[title~=\"hello\"]:hover", KatanaParserModeSelector);
+    assert(out->selectors != nullptr && out->selectors->length == 1);
+    KatanaSelector* sel = out->selectors->data[0];
+    assert(katana_calc_specificity_for_selector(sel) > 0);
+    katana_destroy_output(out);
+
+    out = parse_str("color: red; font-size: 14px !important;", KatanaParserModeDeclarationList);
+    assert(out->declarations != nullptr && out->declarations->length == 2);
+    katana_destroy_output(out);
+}
+
+static void test_error_recovery(void)
+{
+    const char* bad_css = "a { color: red; bad::syntax;; } p { padding: 1px; }";
+    KatanaOutput* out = parse_str(bad_css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr);
+    assert(out->stylesheet->rules.length >= 1);
+    katana_destroy_output(out);
+
+    out = parse_str("", KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr);
+    assert(out->stylesheet->rules.length == 0);
+    katana_destroy_output(out);
+}
+
+static void test_custom_properties_and_hex_alpha(void)
+{
+    const char* css =
+        ":root {\n"
+        "  --accent: #3584e4cc;\n"
+        "  --short: #0f8a;\n"
+        "}\n"
+        "window:active titlebar {\n"
+        "  background: linear-gradient(to bottom, var(--accent), var(--missing, #112233));\n"
+        "  border-bottom: 1px solid var(--short);\n"
+        "}\n";
+
+    KatanaOutput* out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr);
+    assert(out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 2);
+
+    KatanaStyleRule* root_rule = out->stylesheet->rules.data[0];
+    assert(root_rule->base.type == KatanaRuleStyle);
+    assert(root_rule->declarations->length == 2);
+
+    KatanaDeclaration* d0 = root_rule->declarations->data[0];
+    assert(strcmp(d0->property, "--accent") == 0);
+    assert(d0->raw != nullptr && strstr(d0->raw, "#3584e4cc") != nullptr);
+
+    KatanaDeclaration* d1 = root_rule->declarations->data[1];
+    assert(strcmp(d1->property, "--short") == 0);
+    assert(d1->raw != nullptr && strstr(d1->raw, "#0f8a") != nullptr);
+
+    KatanaStyleRule* tb_rule = out->stylesheet->rules.data[1];
+    assert(tb_rule->declarations->length == 2);
+    KatanaDeclaration* bg = tb_rule->declarations->data[0];
+    assert(strcmp(bg->property, "background") == 0);
+    assert(bg->raw != nullptr && strstr(bg->raw, "var(--accent)") != nullptr);
+
+    katana_destroy_output(out);
+}
+
+int main(void)
+{
+    test_stylesheet_rules();
+    test_fragment_modes();
+    test_error_recovery();
+    test_custom_properties_and_hex_alpha();
+    puts("All katana tests passed.");
+    return 0;
+}

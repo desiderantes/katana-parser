@@ -1,0 +1,1517 @@
+/*
+ * Copyright © 2015 QFish <im@qfi.sh>
+ *
+ * SPDX-License-Identifier: MIT
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ *
+ * Author: QFish <im@qfi.sh>
+ */
+
+%define api.pure full
+%define api.prefix {katana}
+%locations
+%parse-param { void* scanner }
+%parse-param { struct KatanaInternalParser * parser }
+%lex-param { void* scanner }
+%lex-param { struct KatanaInternalParser * parser }
+
+%code requires {
+#include "foundation.h"
+#include "katana.h"
+}
+
+%{
+#include <strings.h>
+#include "tokenizer.h"
+
+extern int katanalex(KATANASTYPE* yylval_param, KATANALTYPE* yylloc, yyscan_t yyscanner, void* parser);
+
+#define YYENABLE_NLS 0
+#define YYLTYPE_IS_TRIVIAL 1
+#define YYMAXDEPTH 10000
+
+#ifdef KATANA_BISON_DEBUG
+#if KATANA_BISON_DEBUG
+#ifdef YYDEBUG
+#undef YYDEBUG
+#define YYDEBUG 1
+#endif
+int yydebug = 1;
+#endif
+#endif
+%}
+
+%union {
+bool boolean;
+    char character;
+    int integer;
+    KatanaParserNumber number;
+    KatanaParserString string;
+
+    KatanaRule* rule;
+    // The content of the three below HeapVectors are guaranteed to be kept alive by
+    // the corresponding parsedRules, floatingMediaQueryExpList, and parsedKeyFrames
+    // lists
+    KatanaArray* ruleList;
+    KatanaArray* mediaQueryExpList;
+    KatanaArray* keyframeRuleList;
+
+    KatanaSelector* selector;
+    KatanaArray* selectorList;
+    // CSSSelector::MarginBoxType marginBox;
+    KatanaSelectorRelation relation;
+    KatanaAttributeMatchType attributeMatchType;
+    KatanaArray* mediaList;
+    KatanaMediaQuery* mediaQuery;
+    KatanaMediaQueryRestrictor mediaQueryRestrictor;
+    KatanaMediaQueryExp* mediaQueryExp;
+    KatanaValue* value;
+    KatanaArray* valueList;
+    KatanaKeyframe* keyframe;
+    KatanaSourcePosition* location;
+}
+
+%token TOKEN_EOF 0
+%nonassoc LOWEST_PREC
+%left UNIMPORTANT_TOK
+
+%token KATANA_CSS_SGML_CD
+%token KATANA_CSS_WHITESPACE
+%token KATANA_CSS_INCLUDES
+%token KATANA_CSS_DASHMATCH
+%token KATANA_CSS_BEGINSWITH
+%token KATANA_CSS_ENDSWITH
+%token KATANA_CSS_CONTAINS
+%token <string> KATANA_CSS_STRING
+%token <string> KATANA_CSS_IDENT
+%token <string> KATANA_CSS_NTH
+%token <string> KATANA_CSS_HEX
+%token <string> KATANA_CSS_IDSEL
+%token KATANA_CSS_IMPORT_SYM
+%token KATANA_CSS_PAGE_SYM
+%token KATANA_CSS_MEDIA_SYM
+%token KATANA_CSS_SUPPORTS_SYM
+%token KATANA_CSS_FONT_FACE_SYM
+%token KATANA_CSS_CHARSET_SYM
+%token KATANA_CSS_NAMESPACE_SYM
+%token KATANA_INTERNAL_DECLS_SYM
+%token KATANA_INTERNAL_MEDIALIST_SYM
+%token KATANA_INTERNAL_RULE_SYM
+%token KATANA_INTERNAL_SELECTOR_SYM
+%token KATANA_INTERNAL_VALUE_SYM
+%token KATANA_INTERNAL_KEYFRAME_RULE_SYM
+%token KATANA_INTERNAL_KEYFRAME_KEY_LIST_SYM
+%token KATANA_INTERNAL_SUPPORTS_CONDITION_SYM
+%token KATANA_CSS_KEYFRAMES_SYM
+%token KATANA_CSS_ATKEYWORD
+%token KATANA_CSS_IMPORTANT_SYM
+%token KATANA_CSS_MEDIA_NOT
+%token KATANA_CSS_MEDIA_ONLY
+%token KATANA_CSS_MEDIA_AND
+%token KATANA_CSS_MEDIA_OR
+%token KATANA_CSS_SUPPORTS_NOT
+%token KATANA_CSS_SUPPORTS_AND
+%token KATANA_CSS_SUPPORTS_OR
+%token <number> KATANA_CSS_REMS
+%token <number> KATANA_CSS_CHS
+%token <number> KATANA_CSS_QEMS
+%token <number> KATANA_CSS_EMS
+%token <number> KATANA_CSS_EXS
+%token <number> KATANA_CSS_PXS
+%token <number> KATANA_CSS_CMS
+%token <number> KATANA_CSS_MMS
+%token <number> KATANA_CSS_INS
+%token <number> KATANA_CSS_PTS
+%token <number> KATANA_CSS_PCS
+%token <number> KATANA_CSS_DEGS
+%token <number> KATANA_CSS_RADS
+%token <number> KATANA_CSS_GRADS
+%token <number> KATANA_CSS_TURNS
+%token <number> KATANA_CSS_MSECS
+%token <number> KATANA_CSS_SECS
+%token <number> KATANA_CSS_HERTZ
+%token <number> KATANA_CSS_KHERTZ
+%token <string> KATANA_CSS_DIMEN
+%token KATANA_CSS_INVALIDDIMEN
+%token <number> KATANA_CSS_PERCENTAGE
+%token <number> KATANA_CSS_FLOATTOKEN
+%token <number> KATANA_CSS_INTEGER
+%token <number> KATANA_CSS_VW
+%token <number> KATANA_CSS_VH
+%token <number> KATANA_CSS_VMIN
+%token <number> KATANA_CSS_VMAX
+%token <number> KATANA_CSS_DPPX
+%token <number> KATANA_CSS_DPI
+%token <number> KATANA_CSS_DPCM
+%token <number> KATANA_CSS_FR
+%token <string> KATANA_CSS_URI
+%token <string> KATANA_CSS_FUNCTION
+%token KATANA_CSS_ANYFUNCTION
+%token KATANA_CSS_CUEFUNCTION
+%token <string> KATANA_CSS_NOTFUNCTION
+%token <string> KATANA_CSS_CALCFUNCTION
+%token KATANA_CSS_MINFUNCTION
+%token KATANA_CSS_MAXFUNCTION
+%token KATANA_CSS_HOSTFUNCTION
+%token KATANA_CSS_HOSTCONTEXTFUNCTION
+%token <string> KATANA_CSS_UNICODERANGE
+
+%type <attributeMatchType> attr_match_type maybe_attr_match_type
+%type <boolean> keyframes_rule_start declaration_list decl_list declaration prio
+%type <character> operator calc_func_operator
+%type <integer> maybe_unary_operator unary_operator match
+%type <keyframe> keyframe_rule
+%type <keyframeRuleList> keyframes_rule keyframe_rule_list
+%type <location> error_location
+%type <mediaList> maybe_media_list media_list mq_list
+%type <mediaQuery> valid_media_query media_query
+%type <mediaQueryExp> media_query_exp
+%type <mediaQueryExpList> media_query_exp_list maybe_and_media_query_exp_list
+%type <mediaQueryRestrictor> maybe_media_restrictor
+%type <relation> combinator
+%type <rule> valid_rule rule block_valid_rule block_rule import namespace media supports keyframes font_face ruleset
+%type <ruleList> block_rule_body block_rule_list
+%type <selector> selector simple_selector specifier_list specifier class attrib pseudo
+%type <selectorList> selector_list
+%type <string> maybe_ns_prefix string_or_uri medium keyframe_name namespace_selector element_name attr_name ident_or_string property
+%type <value> key track_names_list term unary_term function calc_func_term calc_function
+%type <valueList> maybe_media_value key_list ident_list expr calc_func_paren_expr calc_func_expr
+
+%%
+
+stylesheet:
+    maybe_charset maybe_sgml rule_list
+  | katana_internal_decls
+  | katana_internal_rule
+  | katana_internal_selector
+  | katana_internal_value
+  | katana_internal_medialist
+  | katana_internal_keyframe_rule
+  | katana_internal_keyframe_key_list
+  ;
+
+katana_internal_rule:
+    KATANA_INTERNAL_RULE_SYM maybe_space valid_rule maybe_space TOKEN_EOF { katana_parse_internal_rule(parser, $3); }
+  ;
+
+katana_internal_keyframe_rule:
+    KATANA_INTERNAL_KEYFRAME_RULE_SYM maybe_space keyframe_rule maybe_space TOKEN_EOF { katana_parse_internal_keyframe_rule(parser, $3); }
+  ;
+
+katana_internal_keyframe_key_list:
+    KATANA_INTERNAL_KEYFRAME_KEY_LIST_SYM maybe_space key_list TOKEN_EOF { katana_parse_internal_keyframe_key_list(parser, $3); }
+  ;
+
+katana_internal_decls:
+    KATANA_INTERNAL_DECLS_SYM maybe_space_before_declaration declaration_list TOKEN_EOF {
+
+        /* can be empty */
+        katana_parse_internal_declaration_list(parser, $3);
+    
+    }
+  ;
+
+katana_internal_value:
+    KATANA_INTERNAL_VALUE_SYM maybe_space expr TOKEN_EOF { katana_parse_internal_value(parser, $3); }
+  ;
+
+katana_internal_medialist:
+    KATANA_INTERNAL_MEDIALIST_SYM maybe_space location_label maybe_media_list TOKEN_EOF { katana_parse_internal_media_list(parser, $4); }
+  ;
+
+katana_internal_selector:
+    KATANA_INTERNAL_SELECTOR_SYM maybe_space selector_list TOKEN_EOF { katana_parse_internal_selector(parser, $3); }
+  ;
+
+space:
+    KATANA_CSS_WHITESPACE
+  | space KATANA_CSS_WHITESPACE
+  ;
+
+maybe_space:
+    /* empty */
+  | space
+  ;
+
+maybe_sgml:
+    /* empty */
+  | maybe_sgml KATANA_CSS_SGML_CD
+  | maybe_sgml KATANA_CSS_WHITESPACE
+  ;
+
+closing_brace:
+    '}'
+  | TOKEN_EOF
+  ;
+
+closing_parenthesis:
+    ')'
+  | TOKEN_EOF
+  ;
+
+closing_square_bracket:
+    ']'
+  | TOKEN_EOF
+  ;
+
+semi_or_eof:
+    ';'
+  | TOKEN_EOF
+  ;
+
+maybe_charset:
+    /* empty */
+  | KATANA_CSS_CHARSET_SYM maybe_space KATANA_CSS_STRING maybe_space semi_or_eof {
+
+        /* create a charset rule and push to stylesheet rules */
+        katana_set_charset(parser, &$3);
+    
+    }
+  | KATANA_CSS_CHARSET_SYM at_rule_recovery
+  ;
+
+rule_list:
+    /* empty */
+  | rule_list rule maybe_sgml {
+
+        if ($2)
+            katana_add_rule(parser, $2);
+    
+    }
+  ;
+
+valid_rule:
+    ruleset
+  | media
+  | font_face
+  | keyframes
+  | namespace
+  | import
+  | supports
+  ;
+
+before_rule:
+    /* empty */ { katana_start_rule(parser); }
+  ;
+
+rule:
+    before_rule valid_rule {
+
+        $$ = $2;
+        // parser->m_hadSyntacticallyValidCSSRule = true;
+        katana_end_rule(parser, !!$$);
+    
+    }
+  | before_rule invalid_rule {
+
+        $$ = 0;
+        katana_end_rule(parser, false);
+    
+    }
+  ;
+
+block_rule_body:
+    block_rule_list
+  | block_rule_list block_rule_recovery
+  ;
+
+block_rule_list:
+    /* empty */ { $$ = 0; }
+  | block_rule_list block_rule maybe_sgml { $$ = katana_rule_list_add(parser, $2, $1); }
+  ;
+
+block_rule_recovery:
+    before_rule invalid_rule_header { katana_end_rule(parser, false); }
+  ;
+
+block_valid_rule:
+    ruleset
+  | font_face
+  | media
+  | keyframes
+  | supports
+  | namespace
+  ;
+
+block_rule:
+    before_rule block_valid_rule {
+
+        $$ = $2;
+        katana_end_rule(parser, !!$$);
+    
+    }
+  | before_rule invalid_rule {
+
+        $$ = 0;
+        katana_end_rule(parser, false);
+    
+    }
+  ;
+
+before_import_rule:
+    /* empty */ { katana_start_rule_header(parser, KatanaRuleImport); }
+  ;
+
+import_rule_start:
+    before_import_rule KATANA_CSS_IMPORT_SYM maybe_space {
+
+        katana_end_rule_header(parser);
+        katana_start_rule_body(parser);
+    
+    }
+  ;
+
+import:
+    import_rule_start string_or_uri maybe_space location_label maybe_media_list semi_or_eof { $$ = katana_new_import_rule(parser, &$2, $5); }
+  | import_rule_start string_or_uri maybe_space location_label maybe_media_list invalid_block { $$ = 0; }
+  ;
+
+namespace:
+    KATANA_CSS_NAMESPACE_SYM maybe_space maybe_ns_prefix string_or_uri maybe_space semi_or_eof {
+
+        katana_add_namespace(parser, &$3, &$4);
+        $$ = 0;
+    
+    }
+  ;
+
+maybe_ns_prefix:
+    /* empty */ { /*$$.clear()*/ }
+  | KATANA_CSS_IDENT maybe_space
+  ;
+
+string_or_uri:
+    KATANA_CSS_STRING
+  | KATANA_CSS_URI
+  ;
+
+maybe_media_value:
+    /* empty */ { $$ = 0; }
+  | ':' maybe_space expr { $$ = $3; }
+  ;
+
+media_query_exp:
+    '(' maybe_space KATANA_CSS_IDENT maybe_space maybe_media_value closing_parenthesis {
+
+        katana_string_to_lowercase(parser, &$3);
+        $$ = katana_new_media_query_exp(parser, &$3, $5);
+        if (!$$)
+            YYERROR;
+    
+    }
+  | '(' error error_recovery closing_parenthesis { YYERROR; }
+  ;
+
+media_query_exp_list:
+    media_query_exp {
+
+        $$ = katana_new_media_query_exp_list(parser);
+        katana_media_query_exp_list_add(parser, $1, $$);   
+    
+    }
+  | media_query_exp_list maybe_space KATANA_CSS_MEDIA_AND maybe_space media_query_exp {
+
+        $$ = $1;
+        katana_media_query_exp_list_add(parser, $5, $$);   
+    
+    }
+  ;
+
+maybe_and_media_query_exp_list:
+    maybe_space { $$ = katana_new_media_query_exp_list(parser); }
+  | maybe_space KATANA_CSS_MEDIA_AND maybe_space media_query_exp_list maybe_space { $$ = $4; }
+  ;
+
+maybe_media_restrictor:
+    /* empty */ { $$ = KatanaMediaQueryRestrictorNone; }
+  | KATANA_CSS_MEDIA_ONLY maybe_space { $$ = KatanaMediaQueryRestrictorOnly; }
+  | KATANA_CSS_MEDIA_NOT maybe_space { $$ = KatanaMediaQueryRestrictorNot; }
+  ;
+
+valid_media_query:
+    media_query_exp_list maybe_space { $$ = katana_new_media_query(parser, KatanaMediaQueryRestrictorNone, NULL, $1); }
+  | maybe_media_restrictor medium maybe_and_media_query_exp_list {
+
+        katana_string_to_lowercase(parser, &$2);
+        $$ = katana_new_media_query(parser, $1, &$2, $3);
+    
+    }
+  ;
+
+media_query:
+    valid_media_query
+  | valid_media_query error error_location rule_error_recovery {
+
+        katana_parser_report_error(parser, $3, "parser->lastLocationLabel(), InvalidMediaQueryCSSError");
+        $$ = katana_new_media_query(parser, KatanaMediaQueryRestrictorNot, NULL, NULL);
+    
+    }
+  | error error_location rule_error_recovery {
+
+        katana_parser_report_error(parser, $2, "parser->lastLocationLabel(), InvalidMediaQueryCSSError");
+        $$ = katana_new_media_query(parser, KatanaMediaQueryRestrictorNot, NULL, NULL);
+    
+    }
+  ;
+
+maybe_media_list:
+    /* empty */ { $$ = katana_new_media_list(parser); }
+  | media_list
+  ;
+
+media_list:
+    media_query {
+
+        $$ = katana_new_media_list(parser);
+        katana_media_list_add(parser, $1, $$);
+    
+    }
+  | mq_list media_query {
+
+        $$ = $1;
+        katana_media_list_add(parser, $2, $$);
+    
+    }
+  | mq_list {
+
+        $$ = $1;
+        // $$->addMediaQuery(parser->sinkFloatingMediaQuery(parser->createFloatingNotAllQuery()));
+        katana_parser_log(parser, "createFloatingNotAllQuery");
+    
+    }
+  ;
+
+mq_list:
+    media_query ',' maybe_space location_label {
+
+        $$ = katana_new_media_list(parser);
+        katana_media_list_add(parser, $1, $$);
+    
+    }
+  | mq_list media_query ',' maybe_space location_label {
+
+        $$ = $1;
+        katana_media_list_add(parser, $2, $$);
+    
+    }
+  ;
+
+at_rule_body_start:
+    /* empty */ { katana_start_rule_body(parser); }
+  ;
+
+before_media_rule:
+    /* empty */ { katana_start_rule_header(parser, KatanaRuleMedia); }
+  ;
+
+at_rule_header_end_maybe_space:
+    maybe_space { katana_end_rule_header(parser); }
+  ;
+
+media_rule_start:
+    before_media_rule KATANA_CSS_MEDIA_SYM maybe_space
+  ;
+
+media:
+    media_rule_start maybe_media_list '{' at_rule_header_end at_rule_body_start maybe_space block_rule_body closing_brace { $$ = katana_new_media_rule(parser, $2, $7); }
+  ;
+
+medium:
+    KATANA_CSS_IDENT
+  ;
+
+supports:
+    before_supports_rule KATANA_CSS_SUPPORTS_SYM maybe_space supports_condition at_supports_rule_header_end '{' at_rule_body_start maybe_space block_rule_body closing_brace {
+
+        // $$ = parser->createSupportsRule($4, $9);
+    
+    }
+  ;
+
+before_supports_rule:
+    /* empty */ {
+
+        // parser->startRuleHeader(CSSRuleSourceData::SUPPORTS_RULE);
+        // parser->markSupportsRuleHeaderStart();
+    
+    }
+  ;
+
+at_supports_rule_header_end:
+    /* empty */ {
+
+        // parser->endRuleHeader();
+        // parser->markSupportsRuleHeaderEnd();
+    
+    }
+  ;
+
+supports_condition:
+    supports_condition_in_parens
+  | supports_negation
+  | supports_conjunction
+  | supports_disjunction
+  ;
+
+supports_negation:
+    KATANA_CSS_SUPPORTS_NOT maybe_space supports_condition_in_parens {
+
+        // $$ = !$3;
+    
+    }
+  ;
+
+supports_conjunction:
+    supports_condition_in_parens KATANA_CSS_SUPPORTS_AND maybe_space supports_condition_in_parens {
+
+        // $$ = $1 && $4;
+    
+    }
+  | supports_conjunction KATANA_CSS_SUPPORTS_AND maybe_space supports_condition_in_parens {
+
+        // $$ = $1 && $4;
+    
+    }
+  ;
+
+supports_disjunction:
+    supports_condition_in_parens KATANA_CSS_SUPPORTS_OR maybe_space supports_condition_in_parens {
+
+        // $$ = $1 || $4;
+    
+    }
+  | supports_disjunction KATANA_CSS_SUPPORTS_OR maybe_space supports_condition_in_parens {
+
+        // $$ = $1 || $4;
+    
+    }
+  ;
+
+supports_condition_in_parens:
+    '(' maybe_space supports_condition closing_parenthesis maybe_space {
+
+        // $$ = $3;
+    
+    }
+  | supports_declaration_condition
+  | '(' error error_location error_recovery closing_parenthesis maybe_space {
+
+        // katana_parser_report_error(parser, $3, InvalidSupportsConditionCSSError);
+        // $$ = false;
+    
+    }
+  ;
+
+supports_declaration_condition:
+    '(' maybe_space KATANA_CSS_IDENT maybe_space ':' maybe_space expr prio closing_parenthesis maybe_space {
+
+        // $$ = false;
+        // CSSPropertyID id = cssPropertyID($3);
+        // if (id != CSSPropertyInvalid) {
+        //     parser->m_valueList = parser->sinkFloatingValueList($7);
+        //     int oldParsedProperties = parser->m_parsedProperties.size();
+        //     $$ = parser->parseValue(id, $8);
+        //     // We just need to know if the declaration is supported as it is written. Rollback any additions.
+        //     if ($$)
+        //         parser->rollbackLastProperties(parser->m_parsedProperties.size() - oldParsedProperties);
+        // }
+        // parser->m_valueList = nullptr;
+        // parser->endProperty($8, false);
+    
+    }
+  | '(' maybe_space KATANA_CSS_IDENT maybe_space ':' maybe_space error error_recovery closing_parenthesis maybe_space {
+
+        // $$ = false;
+        // parser->endProperty(false, false, GeneralCSSError);
+    
+    }
+  ;
+
+before_keyframes_rule:
+    /* empty */ { katana_start_rule_header(parser, KatanaRuleKeyframes); }
+  ;
+
+keyframes_rule_start:
+    before_keyframes_rule KATANA_CSS_KEYFRAMES_SYM maybe_space { $$ = false; }
+  ;
+
+keyframes:
+    keyframes_rule_start keyframe_name at_rule_header_end_maybe_space '{' at_rule_body_start maybe_space location_label keyframes_rule closing_brace { $$ = katana_new_keyframes_rule(parser, &$2, $8, $1); }
+  ;
+
+keyframe_name:
+    KATANA_CSS_IDENT
+  | KATANA_CSS_STRING
+  ;
+
+keyframes_rule:
+    keyframe_rule_list
+  | keyframe_rule_list keyframes_error_recovery {
+
+        katana_parser_clear_declarations(parser);
+        katana_parser_reset_declarations(parser);
+    
+    }
+  ;
+
+keyframe_rule_list:
+    /* empty */ {
+
+        $$ = katana_new_Keyframe_list(parser);
+        katana_parser_resume_error_logging();
+    
+    }
+  | keyframe_rule_list keyframe_rule maybe_space location_label {
+
+        $$ = $1;
+        katana_keyframe_rule_list_add(parser, $2, $$);
+    
+    }
+  | keyframe_rule_list keyframes_error_recovery invalid_block maybe_space location_label {
+
+        katana_parser_clear_declarations(parser);
+        katana_parser_reset_declarations(parser);
+        katana_parser_resume_error_logging();
+    
+    }
+  ;
+
+keyframe_rule:
+    key_list '{' maybe_space declaration_list closing_brace { $$ = katana_new_keyframe(parser, $1); }
+  ;
+
+key_list:
+    key maybe_space {
+
+        $$ = katana_new_value_list(parser);
+        katana_value_list_add(parser, $1, $$);
+    
+    }
+  | key_list ',' maybe_space key maybe_space {
+
+        $$ = $1;
+        katana_value_list_add(parser, $4, $$);
+    
+    }
+  ;
+
+key:
+    maybe_unary_operator KATANA_CSS_PERCENTAGE { $$ = katana_new_number_value(parser, $1, &$2, KATANA_VALUE_NUMBER); }
+  | KATANA_CSS_IDENT {
+
+        if (!strcasecmp($1.data, "from")) {
+            KatanaParserNumber number;
+            number.val = 0;
+            number.raw = (KatanaParserString){"from", 4};
+            $$ = katana_new_number_value(parser, 1, &number, KATANA_VALUE_NUMBER);
+        }
+        else if (!strcasecmp($1.data, "to")) {
+            KatanaParserNumber number;
+            number.val = 100;
+            number.raw = (KatanaParserString){"to", 2};
+            $$ = katana_new_number_value(parser, 1, &number, KATANA_VALUE_NUMBER);
+        }
+        else {
+            YYERROR;
+        }
+    
+    }
+  ;
+
+keyframes_error_recovery:
+    error rule_error_recovery {
+
+        // katana_parser_report_error(parser, parser->lastLocationLabel(), InvalidKeyframeSelectorCSSError);
+        katana_parser_clear_declarations(parser);
+        katana_parser_reset_declarations(parser);
+        katana_parser_report_error(parser, NULL, "InvalidKeyframeSelectorCSSError");
+    
+    }
+  ;
+
+before_font_face_rule:
+    /* empty */ { katana_start_rule_header(parser, KatanaRuleFontFace); }
+  ;
+
+font_face:
+    before_font_face_rule KATANA_CSS_FONT_FACE_SYM at_rule_header_end_maybe_space '{' at_rule_body_start maybe_space_before_declaration declaration_list closing_brace { $$ = katana_new_font_face(parser); }
+  ;
+
+combinator:
+    '+' maybe_space { $$ = KatanaSelectorRelationDirectAdjacent; }
+  | '~' maybe_space { $$ = KatanaSelectorRelationIndirectAdjacent; }
+  | '>' maybe_space { $$ = KatanaSelectorRelationChild; }
+  | '/' KATANA_CSS_IDENT '/' maybe_space {
+
+        if (!strcasecmp($2.data, "deep"))
+            $$ = KatanaSelectorRelationShadowDeep;
+        else
+            YYERROR;
+    
+    }
+  ;
+
+maybe_unary_operator:
+    unary_operator
+  | /* empty */ { $$ = 1; }
+  ;
+
+unary_operator:
+    '-' { $$ = -1; }
+  | '+' { $$ = 1; }
+  ;
+
+maybe_space_before_declaration:
+    maybe_space { katana_start_declaration(parser); }
+  ;
+
+before_selector_list:
+    /* empty */ {
+
+        katana_start_rule_header(parser, KatanaRuleStyle);
+        katana_start_selector(parser);
+    
+    }
+  ;
+
+at_rule_header_end:
+    /* empty */ { katana_end_rule_header(parser); }
+  ;
+
+at_selector_end:
+    /* empty */ { katana_end_selector(parser); }
+  ;
+
+ruleset:
+    before_selector_list selector_list at_selector_end at_rule_header_end '{' at_rule_body_start maybe_space_before_declaration declaration_list closing_brace { $$ = katana_new_style_rule(parser, $2); }
+  ;
+
+before_selector_group_item:
+    /* empty */ { katana_start_selector(parser); }
+  ;
+
+selector_list:
+    selector {
+
+        $$ = katana_reusable_selector_list(parser);
+        katana_selector_list_shink(parser, 0, $$);
+        katana_selector_list_add(parser, katana_sink_floating_selector(parser, $1), $$);
+    
+    }
+  | selector_list at_selector_end ',' maybe_space before_selector_group_item selector {
+
+        $$ = $1;
+        katana_selector_list_add(parser, katana_sink_floating_selector(parser, $6), $$);
+    
+    }
+  ;
+
+selector:
+    simple_selector
+  | selector KATANA_CSS_WHITESPACE
+  | selector KATANA_CSS_WHITESPACE simple_selector {
+
+        $$ = $3;
+        KatanaSelector * end = $$;
+        if ( NULL != end ) {
+            while (NULL != end->tagHistory)
+                end = end->tagHistory;
+            end->relation = KatanaSelectorRelationDescendant;
+            // if ($1->isContentPseudoElement())
+            //     end->setRelationIsAffectedByPseudoContent();
+            end->tagHistory = katana_sink_floating_selector(parser, $1);
+        }
+    
+    }
+  | selector combinator simple_selector {
+
+        $$ = $3;
+        KatanaSelector * end = $$;
+        if ( NULL != end ) {
+            while (NULL != end->tagHistory)
+                end = end->tagHistory;
+            end->relation = $2;
+            // if ($1->isContentPseudoElement())
+            //     end->setRelationIsAffectedByPseudoContent();
+            end->tagHistory = katana_sink_floating_selector(parser, $1);
+        }
+    
+    }
+  ;
+
+namespace_selector:
+    '|' { katana_string_clear(parser, &$$); }
+  | '*' '|' { $$ = kKatanaAsteriskString; }
+  | KATANA_CSS_IDENT '|'
+  ;
+
+simple_selector:
+    element_name {
+
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchTag;
+        $$->tag = katana_new_qualified_name(parser, NULL, &$1, &parser->default_namespace);
+    
+    }
+  | element_name specifier_list {
+
+        $$ = katana_rewrite_specifier_with_element_name(parser, &$1, $2);
+        if (!$$)
+            YYERROR;
+    
+    }
+  | specifier_list {
+
+        $$ = katana_rewrite_specifier_with_namespace_if_needed(parser, $1);
+        if (!$$)
+            YYERROR;
+    
+    }
+  | namespace_selector element_name {
+
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchTag;
+        $$->tag = katana_new_qualified_name(parser, &$1, &$2, &$1);
+        // $$ = parser->createFloatingSelectorWithTagName(parser->determineNameInNamespace($1, $2));
+        // if (!$$)
+        //     YYERROR;
+    
+    }
+  | namespace_selector element_name specifier_list {
+
+        // $$ = parser->rewriteSpecifiersWithElementName($1, $2, $3);
+        // if (!$$)
+        //     YYERROR;
+    
+    }
+  | namespace_selector specifier_list {
+
+        // $$ = parser->rewriteSpecifiersWithElementName($1, starAtom, $2);
+        // if (!$$)
+        //     YYERROR;
+    
+    }
+  ;
+
+element_name:
+    KATANA_CSS_IDENT {
+
+        // FIXME: 标签名是否区分大写
+        // if (parser->m_context.isHTMLDocument())
+        //     parser->tokenToLowerCase($1);
+        $$ = $1;
+    
+    }
+  | '*' { $$ = kKatanaAsteriskString; }
+  ;
+
+specifier_list:
+    specifier
+  | specifier_list specifier { $$ = katana_rewrite_specifiers(parser, $1, $2); }
+  ;
+
+specifier:
+    KATANA_CSS_IDSEL {
+
+        $$ = katana_new_selector(parser);
+        $$->match =KatanaSelectorMatchId;
+        // if (isQuirksModeBehavior(parser->m_context.mode()))
+            // parser->tokenToLowerCase($1);
+        katana_selector_set_value(parser, $$, &$1);
+    
+    }
+  | KATANA_CSS_HEX {
+
+        if ($1.data[0] >= '0' && $1.data[0] <= '9') {
+            YYERROR;
+        } else {
+            $$ = katana_new_selector(parser);
+            $$->match =KatanaSelectorMatchId;
+            // if (isQuirksModeBehavior(parser->m_context.mode()))
+                // parser->tokenToLowerCase($1);
+            katana_selector_set_value(parser, $$, &$1);
+        }
+    
+    }
+  | class
+  | attrib
+  | pseudo
+  ;
+
+class:
+    '.' KATANA_CSS_IDENT {
+
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchClass;
+        // if (isQuirksModeBehavior(parser->m_context.mode()))
+        //     parser->tokenToLowerCase($2);
+        katana_selector_set_value(parser, $$, &$2);
+    
+    }
+  ;
+
+attr_name:
+    KATANA_CSS_IDENT maybe_space {
+
+        // if (parser->m_context.isHTMLDocument())
+        //     parser->tokenToLowerCase($1);
+        $$ = $1;
+    
+    }
+  ;
+
+attr_match_type:
+    KATANA_CSS_IDENT maybe_space {
+
+        KatanaAttributeMatchType attrMatchType = KatanaAttributeMatchTypeCaseSensitive;
+        if (!katana_parse_attribute_match_type(parser, attrMatchType, &$1))
+            YYERROR;
+        $$ = attrMatchType;
+    
+    }
+  ;
+
+maybe_attr_match_type:
+    attr_match_type
+  | /* empty */ { $$ = KatanaAttributeMatchTypeCaseSensitive; }
+  ;
+
+attrib:
+    '[' maybe_space attr_name closing_square_bracket {
+
+        $$ = katana_new_selector(parser);
+        $$->data->attribute = katana_new_qualified_name(parser, NULL, &$3, NULL);
+        $$->data->bits.attributeMatchType = KatanaAttributeMatchTypeCaseSensitive;
+        $$->match = KatanaSelectorMatchAttributeSet;
+    
+    }
+  | '[' maybe_space attr_name match maybe_space ident_or_string maybe_space maybe_attr_match_type closing_square_bracket {
+
+        $$ = katana_new_selector(parser);
+        $$->data->attribute = katana_new_qualified_name(parser, NULL, &$3, NULL);
+        $$->data->bits.attributeMatchType = $8;
+        $$->match = $4;
+        katana_selector_set_value(parser, $$, &$6);
+    
+    }
+  | '[' maybe_space namespace_selector attr_name closing_square_bracket {
+
+        // $$ = parser->createFloatingSelector();
+        // $$->setAttribute(parser->determineNameInNamespace($3, $4), CSSSelector::CaseSensitive);
+        // $$->setMatch(CSSSelector::Set);
+    
+    }
+  | '[' maybe_space namespace_selector attr_name match maybe_space ident_or_string maybe_space maybe_attr_match_type closing_square_bracket {
+
+        // $$ = parser->createFloatingSelector();
+        // $$->setAttribute(parser->determineNameInNamespace($3, $4), $9);
+        // $$->setMatch((CSSSelector::Match)$5);
+        // $$->setValue($7);
+    
+    }
+  | '[' selector_recovery closing_square_bracket { YYERROR; }
+  ;
+
+match:
+    '=' { $$ = KatanaSelectorMatchAttributeExact; }
+  | KATANA_CSS_INCLUDES { $$ = KatanaSelectorMatchAttributeList; }
+  | KATANA_CSS_DASHMATCH { $$ = KatanaSelectorMatchAttributeHyphen; }
+  | KATANA_CSS_BEGINSWITH { $$ = KatanaSelectorMatchAttributeBegin; }
+  | KATANA_CSS_ENDSWITH { $$ = KatanaSelectorMatchAttributeEnd; }
+  | KATANA_CSS_CONTAINS { $$ = KatanaSelectorMatchAttributeContain; }
+  ;
+
+ident_or_string:
+    KATANA_CSS_IDENT
+  | KATANA_CSS_STRING
+  ;
+
+pseudo:
+    ':' error_location KATANA_CSS_IDENT {
+
+        if (katana_string_is_function(&$3))
+            YYERROR;
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoClass;
+        katana_string_to_lowercase(parser, &$3);
+        katana_selector_set_value(parser, $$, &$3);
+        katana_selector_extract_pseudo_type($$);
+        // if ($$->pseudo == KatanaSelectorPseudoUnknown) {
+        //     katana_parser_report_error(parser, $2, InvalidSelectorPseudoCSSError);
+        //     YYERROR;
+    
+    }
+  | ':' ':' error_location KATANA_CSS_IDENT {
+
+        if (katana_string_is_function(&$4))
+            YYERROR;
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoElement;
+        katana_string_to_lowercase(parser, &$4);
+        katana_selector_set_value(parser, $$, &$4);
+        katana_selector_extract_pseudo_type($$);
+        // FIXME: This call is needed to force selector to compute the pseudoType early enough.
+        // CSSSelector::PseudoType type = $$->pseudoType();
+        // if (type == CSSSelector::PseudoUnknown) {
+        //     katana_parser_report_error(parser, $3, InvalidSelectorPseudoCSSError);
+        //     YYERROR;
+    
+    }
+  | ':' KATANA_CSS_ANYFUNCTION selector_recovery closing_parenthesis { YYERROR; }
+  | ':' KATANA_CSS_FUNCTION maybe_space KATANA_CSS_NTH maybe_space closing_parenthesis {
+
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoClass;
+        katana_selector_set_argument(parser, $$, &$4);
+        katana_selector_set_value(parser, $$, &$2);
+        katana_selector_extract_pseudo_type($$);
+        // CSSSelector::PseudoType type = $$->pseudoType();
+        // if (type == CSSSelector::PseudoUnknown)
+        //     YYERROR;
+    
+    }
+  | ':' KATANA_CSS_FUNCTION maybe_space maybe_unary_operator KATANA_CSS_INTEGER maybe_space closing_parenthesis {
+
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoClass;
+        katana_selector_set_argument_with_number(parser, $$, $4, &$5);
+        katana_selector_set_value(parser, $$, &$2);
+        katana_selector_extract_pseudo_type($$);
+    //     $$ = parser->createFloatingSelector();
+    //     $$->setMatch(CSSSelector::PseudoClass);
+    //     $$->setArgument(AtomicString::number($4 * $5));
+    //     $$->setValue($2);
+    //     CSSSelector::PseudoType type = $$->pseudoType();
+    //     if (type == CSSSelector::PseudoUnknown)
+            // YYERROR;
+    
+    }
+  | ':' KATANA_CSS_FUNCTION maybe_space KATANA_CSS_IDENT maybe_space closing_parenthesis {
+
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoClass;
+        katana_selector_set_argument(parser, $$, &$4);
+        
+        katana_string_to_lowercase(parser, &$2);
+        katana_selector_set_value(parser, $$, &$2);
+        katana_selector_extract_pseudo_type($$);
+        // CSSSelector::PseudoType type = $$->pseudoType();
+        // if (type == CSSSelector::PseudoUnknown)
+        //     YYERROR;
+        // else if (type == CSSSelector::PseudoNthChild ||
+        //          type == CSSSelector::PseudoNthOfType ||
+        //          type == CSSSelector::PseudoNthLastChild ||
+        //          type == CSSSelector::PseudoNthLastOfType) {
+        //     if (!isValidNthToken($4))
+        //         YYERROR;
+        // }
+    
+    }
+  | ':' KATANA_CSS_FUNCTION selector_recovery closing_parenthesis { YYERROR; }
+  | ':' KATANA_CSS_NOTFUNCTION maybe_space simple_selector maybe_space closing_parenthesis {
+
+        if (!katana_selector_is_simple(parser, $4))
+            YYERROR;
+        else {
+            $$ = katana_new_selector(parser);
+            $$->match = KatanaSelectorMatchPseudoClass;
+            $$->pseudo = KatanaPseudoNot;
+
+            KatanaArray* array = katana_new_array(parser);
+            katana_selector_list_add(parser, katana_sink_floating_selector(parser, $4), array);
+            katana_adopt_selector_list(parser, array, $$);
+
+            katana_string_to_lowercase(parser, &$2);
+            katana_selector_set_value(parser, $$, &$2);
+        }
+    
+    }
+  | ':' KATANA_CSS_NOTFUNCTION selector_recovery closing_parenthesis { YYERROR; }
+  | ':' KATANA_CSS_HOSTFUNCTION selector_recovery closing_parenthesis { YYERROR; }
+  | ':' KATANA_CSS_HOSTCONTEXTFUNCTION selector_recovery closing_parenthesis { YYERROR; }
+  ;
+
+selector_recovery:
+    error error_location error_recovery
+  ;
+
+declaration_list:
+    /* empty */ { $$ = false; }
+  | declaration
+  | decl_list declaration { $$ = $1 || $2; }
+  | decl_list
+  ;
+
+decl_list:
+    declaration ';' maybe_space {
+
+        katana_start_declaration(parser);
+        $$ = $1;
+    
+    }
+  | decl_list declaration ';' maybe_space {
+
+        katana_start_declaration(parser);
+        $$ = $1 || $2;
+    
+    }
+  ;
+
+declaration:
+    property ':' maybe_space error_location expr prio {
+
+        $$ = false;
+        bool isPropertyParsed = false;
+        // unsigned int oldParsedProperties = parser->parsedProperties->length;
+        $$ = katana_new_declaration(parser, &$1, $6, $5);
+        if (!$$) {
+            // parser->rollbackLastProperties(parser->m_parsedProperties.size() - oldParsedProperties);
+            katana_parser_report_error(parser, $4, "InvalidPropertyValueCSSError");
+        } else {
+            isPropertyParsed = true;
+        }
+        katana_end_declaration(parser, $6, isPropertyParsed);
+    
+    }
+  | property ':' maybe_space error_location expr prio error error_recovery {
+
+        /* When we encounter something like p {color: red !important fail;} we should drop the declaration */
+        katana_parser_report_error(parser, $4, "InvalidPropertyValueCSSError");
+        katana_end_declaration(parser, false, false);
+        $$ = false;
+    
+    }
+  | property ':' maybe_space error_location error error_recovery {
+
+        katana_parser_report_error(parser, $4, "InvalidPropertyValueCSSError");
+        katana_end_declaration(parser, false, false);
+        $$ = false;
+    
+    }
+  | property error error_location error_recovery {
+
+        katana_parser_report_error(parser, $3, "PropertyDeclarationCSSError");
+        katana_end_declaration(parser, false, false);
+        $$ = false;
+    
+    }
+  | error error_location error_recovery {
+
+        katana_parser_report_error(parser, $2, "PropertyDeclarationCSSError");
+        $$ = false;
+    
+    }
+  ;
+
+property:
+    error_location KATANA_CSS_IDENT maybe_space {
+
+        // $$ = cssPropertyID($2);
+        // parser->setCurrentProperty($$);
+        // if ($$ == CSSPropertyInvalid)
+        //     katana_parser_report_error(parser, $1, InvalidPropertyCSSError);
+        $$ = $2;
+        katana_set_current_declaration(parser, &$$);
+    
+    }
+  ;
+
+prio:
+    KATANA_CSS_IMPORTANT_SYM maybe_space { $$ = true; }
+  | /* empty */ { $$ = false; }
+  ;
+
+ident_list:
+    KATANA_CSS_IDENT maybe_space {
+
+        $$ = katana_new_value_list(parser);
+        katana_value_list_add(parser, katana_new_ident_value(parser, &$1), $$);
+    
+    }
+  | ident_list KATANA_CSS_IDENT maybe_space {
+
+        $$ = $1;
+        katana_value_list_add(parser, katana_new_ident_value(parser, &$2), $$);
+    
+    }
+  ;
+
+track_names_list:
+    '(' maybe_space closing_parenthesis { $$ = katana_new_list_value(parser, NULL); }
+  | '(' maybe_space ident_list closing_parenthesis { $$ = katana_new_list_value(parser, $3); }
+  | '(' maybe_space expr_recovery closing_parenthesis { YYERROR; }
+  ;
+
+expr:
+    term {
+
+        $$ = katana_new_value_list(parser);
+        katana_value_list_add(parser, $1, $$);
+    
+    }
+  | expr operator term {
+
+        $$ = $1;
+        katana_value_list_add(parser, katana_new_operator_value(parser, $2), $$);
+        katana_value_list_add(parser, $3, $$);
+    
+    }
+  | expr term {
+
+        $$ = $1;
+        katana_value_list_add(parser, $2, $$);
+    
+    }
+  ;
+
+expr_recovery:
+    error error_location error_recovery { katana_parser_report_error(parser, $2, "PropertyDeclarationCSSError"); }
+  ;
+
+operator:
+    '/' maybe_space { $$ = '/'; }
+  | ',' maybe_space { $$ = ','; }
+  | '=' maybe_space { $$ = '='; }
+  ;
+
+term:
+    unary_term maybe_space
+  | unary_operator unary_term maybe_space {
+
+      $$ = $2;
+      // $$->fValue *= $1;
+      katana_value_set_sign(parser, $$, $1);
+
+  
+    }
+  | KATANA_CSS_STRING maybe_space { $$ = katana_new_value(parser); $$->id = KatanaValueInvalid; $$->isInt = false; katana_value_set_string(parser, $$, &$1); $$->unit = KATANA_VALUE_STRING; }
+  | KATANA_CSS_IDENT maybe_space { $$ = katana_new_ident_value(parser, &$1); }
+  | KATANA_CSS_DIMEN maybe_space { $$ = katana_new_value(parser); $$->id = KatanaValueInvalid; katana_value_set_string(parser, $$, &$1); $$->isInt = false; $$->unit = KATANA_VALUE_DIMENSION; }
+  | unary_operator KATANA_CSS_DIMEN maybe_space { $$ = katana_new_value(parser); $$->id = KatanaValueInvalid; katana_value_set_string(parser, $$, &$2); $$->isInt = false; $$->unit = KATANA_VALUE_DIMENSION; }
+  | KATANA_CSS_URI maybe_space { $$ = katana_new_value(parser); $$->id = KatanaValueInvalid; katana_value_set_string(parser, $$, &$1); $$->isInt = false; $$->unit = KATANA_VALUE_URI; }
+  | KATANA_CSS_UNICODERANGE maybe_space { $$ = katana_new_value(parser); $$->id = KatanaValueInvalid; katana_value_set_string(parser, $$, &$1); $$->isInt = false; $$->unit = KATANA_VALUE_UNICODE_RANGE; }
+  | KATANA_CSS_HEX maybe_space { $$ = katana_new_value(parser); $$->id = KatanaValueInvalid; katana_value_set_string(parser, $$, &$1); $$->isInt = false; $$->unit = KATANA_VALUE_PARSER_HEXCOLOR; }
+  | '#' maybe_space {
+ $$ = katana_new_value(parser); $$->id = KatanaValueInvalid; 
+    //$$->string = "#"; 
+    KatanaParserString tmp = {"#", 1};
+    katana_value_set_string(parser, $$, &tmp); 
+    $$->isInt = false; $$->unit = KATANA_VALUE_PARSER_HEXCOLOR; 
+    }
+  | function maybe_space
+  | calc_function maybe_space
+  | '%' maybe_space { /* Handle width: %; */ $$ = katana_new_value(parser); $$->id = KatanaValueInvalid; $$->isInt = false; $$->unit = 0; }
+  | track_names_list maybe_space
+  ;
+
+unary_term:
+    KATANA_CSS_INTEGER { $$ = katana_new_number_value(parser, 1, &$1, KATANA_VALUE_NUMBER); $$->isInt = true; }
+  | KATANA_CSS_FLOATTOKEN { $$ = katana_new_number_value(parser, 1, &$1, KATANA_VALUE_NUMBER); }
+  | KATANA_CSS_PERCENTAGE { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_PERCENTAGE); }
+  | KATANA_CSS_PXS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_PX); }
+  | KATANA_CSS_CMS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_CM); }
+  | KATANA_CSS_MMS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_MM); }
+  | KATANA_CSS_INS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_IN); }
+  | KATANA_CSS_PTS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_PT); }
+  | KATANA_CSS_PCS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_PC); }
+  | KATANA_CSS_DEGS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_DEG); }
+  | KATANA_CSS_RADS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_RAD); }
+  | KATANA_CSS_GRADS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_GRAD); }
+  | KATANA_CSS_TURNS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_TURN); }
+  | KATANA_CSS_MSECS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_MS); }
+  | KATANA_CSS_SECS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_S); }
+  | KATANA_CSS_HERTZ { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_HZ); }
+  | KATANA_CSS_KHERTZ { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_KHZ); }
+  | KATANA_CSS_EMS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_EMS); }
+  | KATANA_CSS_QEMS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_PARSER_Q_EMS); }
+  | KATANA_CSS_EXS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_EXS); }
+  | KATANA_CSS_REMS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_REMS); /* if (parser->m_styleSheet) parser->m_styleSheet->parserSetUsesRemUnits(true); */ }
+  | KATANA_CSS_CHS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_CHS); }
+  | KATANA_CSS_VW { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_VW); }
+  | KATANA_CSS_VH { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_VH); }
+  | KATANA_CSS_VMIN { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_VMIN); }
+  | KATANA_CSS_VMAX { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_VMAX); }
+  | KATANA_CSS_DPPX { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_DPPX); }
+  | KATANA_CSS_DPI { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_DPI); }
+  | KATANA_CSS_DPCM { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_DPCM); }
+  | KATANA_CSS_FR { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_FR); }
+  ;
+
+function:
+    KATANA_CSS_FUNCTION maybe_space expr closing_parenthesis { $$ = katana_new_function_value(parser, &$1, $3); }
+  | KATANA_CSS_FUNCTION maybe_space closing_parenthesis { $$ = katana_new_function_value(parser, &$1, NULL); }
+  | KATANA_CSS_FUNCTION maybe_space expr_recovery closing_parenthesis { YYERROR; }
+  ;
+
+calc_func_term:
+    unary_term
+  | unary_operator unary_term { $$ = $2; $$->fValue *= $1; }
+  ;
+
+calc_func_operator:
+    space '+' space { $$ = '+'; }
+  | space '-' space { $$ = '-'; }
+  | calc_maybe_space '*' maybe_space { $$ = '*'; }
+  | calc_maybe_space '/' maybe_space { $$ = '/'; }
+  ;
+
+calc_maybe_space:
+    /* empty */
+  | KATANA_CSS_WHITESPACE
+  ;
+
+calc_func_paren_expr:
+    '(' maybe_space calc_func_expr calc_maybe_space closing_parenthesis {
+
+        $$ = $3;
+        katana_value_list_insert(parser, katana_new_operator_value(parser, '('), 0, $$);
+        katana_new_operator_value(parser, ')');
+        katana_value_list_add(parser, katana_new_operator_value(parser, ')'), $$);
+    
+    }
+  | '(' maybe_space expr_recovery closing_parenthesis { YYERROR; }
+  ;
+
+calc_func_expr:
+    calc_func_term {
+
+        $$ = katana_new_value_list(parser);
+        katana_value_list_add(parser, $1, $$);
+    
+    }
+  | calc_func_expr calc_func_operator calc_func_term {
+
+        $$ = $1;
+        katana_value_list_add(parser, katana_new_operator_value(parser, $2), $$);
+        katana_value_list_add(parser, $3, $$);
+    
+    }
+  | calc_func_expr calc_func_operator calc_func_paren_expr {
+
+        $$ = $1;
+        katana_value_list_add(parser, katana_new_operator_value(parser, $2), $$);
+        katana_value_list_steal_values(parser, $3, $$);
+    
+    }
+  | calc_func_paren_expr
+  ;
+
+calc_function:
+    KATANA_CSS_CALCFUNCTION maybe_space calc_func_expr calc_maybe_space closing_parenthesis { $$ = katana_new_function_value(parser, &$1, $3); }
+  | KATANA_CSS_CALCFUNCTION maybe_space expr_recovery closing_parenthesis { YYERROR; }
+  ;
+
+invalid_at:
+    KATANA_CSS_ATKEYWORD
+  ;
+
+at_rule_recovery:
+    at_rule_header_recovery at_invalid_rule_header_end at_rule_end
+  ;
+
+at_rule_header_recovery:
+    error error_location rule_error_recovery { katana_parser_report_error(parser, $2, "InvalidRuleCSSError"); }
+  ;
+
+at_rule_end:
+    at_invalid_rule_header_end semi_or_eof
+  | at_invalid_rule_header_end invalid_block
+  ;
+
+regular_invalid_at_rule_header:
+    keyframes_rule_start at_rule_header_recovery
+  | before_font_face_rule KATANA_CSS_FONT_FACE_SYM at_rule_header_recovery
+  | before_supports_rule KATANA_CSS_SUPPORTS_SYM error error_location rule_error_recovery {
+
+        // katana_parser_report_error(parser, $4, InvalidSupportsConditionCSSError);
+        // parser->popSupportsRuleData();
+    
+    }
+  | import_rule_start at_rule_header_recovery
+  | error_location invalid_at at_rule_header_recovery {
+
+        // katana_parser_resume_error_logging();
+        // katana_parser_report_error(parser, $1, "InvalidRuleCSSError regular_invalid_at_rule_header");
+    
+    }
+  ;
+
+invalid_rule:
+    error error_location rule_error_recovery at_invalid_rule_header_end invalid_block { katana_parser_report_error(parser, $2, "InvalidRuleCSSError invalid_rule"); }
+  | regular_invalid_at_rule_header at_invalid_rule_header_end ';'
+  | regular_invalid_at_rule_header at_invalid_rule_header_end invalid_block
+  | media_rule_start maybe_media_list ';'
+  ;
+
+invalid_rule_header:
+    error error_location rule_error_recovery at_invalid_rule_header_end { katana_parser_report_error(parser, $2, "InvalidRuleCSSError invalid_rule_header"); }
+  | regular_invalid_at_rule_header at_invalid_rule_header_end
+  | media_rule_start maybe_media_list
+  ;
+
+at_invalid_rule_header_end:
+    /* empty */ { katana_end_invalid_rule_header(parser); }
+  ;
+
+invalid_block:
+    '{' error_recovery closing_brace { katana_parser_report_error(parser, parser->position, "invalidBlockHit"); }
+  ;
+
+invalid_square_brackets_block:
+    '[' error_recovery closing_square_bracket
+  ;
+
+invalid_parentheses_block:
+    opening_parenthesis error_recovery closing_parenthesis
+  ;
+
+opening_parenthesis:
+    '('
+  | KATANA_CSS_FUNCTION
+  ;
+
+error_location:
+    /* empty */ { $$ = katana_parser_current_location(parser, &yylloc); }
+  ;
+
+location_label:
+    /* empty */ {
+
+        // parser->setLocationLabel(parser->currentLocation());
+    
+    }
+  ;
+
+error_recovery:
+    /* empty */
+  | error_recovery error
+  | error_recovery invalid_block
+  | error_recovery invalid_square_brackets_block
+  | error_recovery invalid_parentheses_block
+  ;
+
+rule_error_recovery:
+    /* empty */
+  | rule_error_recovery error
+  | rule_error_recovery invalid_square_brackets_block
+  | rule_error_recovery invalid_parentheses_block
+  ;
+
+%%

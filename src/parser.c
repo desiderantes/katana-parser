@@ -1,5 +1,7 @@
-/**
- * Copyright (c) 2015 QFish <im@qfi.sh>
+/*
+ * Copyright © 2015 QFish <im@qfi.sh>
+ *
+ * SPDX-License-Identifier: MIT
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -18,6 +20,8 @@
  * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
+ *
+ * Author: QFish <im@qfi.sh>
  */
 
 #include <assert.h>
@@ -168,6 +172,9 @@ void katana_destroy_output(KatanaOutput* output)
             break;
     }
     katana_destroy_stylesheet(&parser, output->stylesheet);
+    for (unsigned int i = 0; i < output->errors.length; ++i) {
+        katana_parser_deallocate(&parser, output->errors.data[i]);
+    }
     katana_array_destroy(&parser, &output->errors);
     katana_parser_deallocate(&parser, output);
 }
@@ -1251,9 +1258,9 @@ void katanaerror(YYLTYPE* yyloc, void* scanner, struct KatanaInternalParser * pa
            yyloc->last_line,
            yyloc->last_column,
            error,
-           katanaget_text(parser->scanner));
+           katanaget_text(*parser->scanner));
 
-    YYSTYPE * s = katanaget_lval(parser->scanner);
+    YYSTYPE * s = katanaget_lval(*parser->scanner);
 
 //	struct yy_buffer_state state = katana_get_previous_state(parser->scanner);
 //    s, (*yy_buffer_stack[0]).yy_ch_buf);
@@ -1269,7 +1276,7 @@ void katanaerror(YYLTYPE* yyloc, void* scanner, struct KatanaInternalParser * pa
     e->last_line = yyloc->last_line;
     e->last_column = yyloc->last_column;
     snprintf(e->message, KATANA_ERROR_MESSAGE_SIZE, "%s at %s", error,
-             katanaget_text(parser->scanner));
+             katanaget_text(*parser->scanner));
     katana_array_add(parser, e, &(parser->output->errors));
 }
 
