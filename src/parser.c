@@ -92,7 +92,7 @@ static KatanaOutput* katana_parse_fragment(const char* prefix,
                                            KatanaParserMode mode);
 
 static const char* katana_stringify_value_list(KatanaParser* parser, KatanaArray* value_list);
-static const char* katana_stringify_value(KatanaParser* parser, KatanaValue* value);
+static void katana_stringify_value_into(KatanaParser* parser, KatanaValue* value, KatanaParserString* buffer);
 
 static void* malloc_wrapper(void* unused, size_t size) {
     return malloc(size);
@@ -108,13 +108,15 @@ const KatanaOptions kKatanaDefaultOptions = {
     NULL
 };
 
-static void output_init(KatanaParser* parser, KatanaParserMode mode)
+static void output_init(KatanaParser* parser, KatanaParserMode mode, KatanaArena* arena)
 {
     KatanaOutput* output = katana_parser_allocate(parser, sizeof(KatanaOutput));
     memset(output, 0, sizeof(KatanaOutput));
+    output->_arena = arena;
     output->stylesheet = katana_new_stylesheet(parser);
     output->mode = mode;
     katana_array_init(parser, 0, &output->errors);
+    katana_array_init(parser, 0, &output->comments);
     parser->output = output;
 }
 
@@ -122,6 +124,11 @@ void katana_destroy_output(KatanaOutput* output)
 {
     if ( NULL == output )
         return;
+
+    if ( NULL != output->_arena ) {
+        katana_arena_destroy((KatanaArena*)output->_arena);
+        return;
+    }
 
     KatanaParser parser;
     parser.options = &kKatanaDefaultOptions;
@@ -183,6 +190,12 @@ void katana_destroy_output(KatanaOutput* output)
         katana_parser_deallocate(&parser, output->errors.data[i]);
     }
     katana_array_destroy(&parser, &output->errors);
+    for (unsigned int i = 0; i < output->comments.length; ++i) {
+        KatanaComment* c = output->comments.data[i];
+        katana_parser_deallocate(&parser, (void*)c->text);
+        katana_parser_deallocate(&parser, c);
+    }
+    katana_array_destroy(&parser, &output->comments);
     katana_parser_deallocate(&parser, output);
 }
 
@@ -221,6 +234,13 @@ KatanaOutput* katana_parse(const char* str, size_t len, KatanaParserMode mode)
     }
 }
 
+KatanaOutput* katana_parse_string(const char* str, KatanaParserMode mode)
+{
+    if (NULL == str)
+        return NULL;
+    return katana_parse(str, strlen(str), mode);
+}
+
 KatanaOutput* katana_parse_in(FILE* fp)
 {
     assert(NULL != fp);
@@ -234,9 +254,13 @@ KatanaOutput* katana_parse_in(FILE* fp)
     }
     
     katanaset_in(fp, scanner);
+    katanaset_lineno(1, scanner);
     
+    KatanaArena* arena = katana_arena_create();
+    KatanaOptions arena_opts = { &katana_arena_alloc, &katana_arena_free_noop, arena };
+
     KatanaParser parser;
-    parser.options = &kKatanaDefaultOptions;
+    parser.options = &arena_opts;
     parser.scanner = &scanner;
     parser.default_namespace = kKatanaAsteriskString;
     parser.parsed_declarations = katana_new_array(&parser);
@@ -244,7 +268,7 @@ KatanaOutput* katana_parse_in(FILE* fp)
     parser.parsed_selectors = katana_new_array(&parser);
 #endif // #if KATANA_PARSER_DEBUG
     parser.position = katana_parser_allocate(&parser, sizeof(KatanaSourcePosition));
-    output_init(&parser, KatanaParserModeStylesheet);
+    output_init(&parser, KatanaParserModeStylesheet, arena);
     katanaparse(scanner, &parser);
     katanalex_destroy(scanner);
     katana_parser_clear_declarations(&parser);
@@ -291,9 +315,13 @@ static KatanaOutput* katana_parse_with_options(const KatanaOptions* options,
     }
         
     katana_scan_bytes(bytes, len, scanner);
+    katanaset_lineno(1, scanner);
     
+    KatanaArena* arena = katana_arena_create();
+    KatanaOptions arena_opts = { &katana_arena_alloc, &katana_arena_free_noop, arena };
+
     KatanaParser parser;
-    parser.options = options;
+    parser.options = (options == &kKatanaDefaultOptions) ? &arena_opts : options;
     parser.scanner = &scanner;
     parser.default_namespace = kKatanaAsteriskString;
     parser.parsed_declarations = katana_new_array(&parser);
@@ -301,7 +329,10 @@ static KatanaOutput* katana_parse_with_options(const KatanaOptions* options,
     parser.parsed_selectors = katana_new_array(&parser);
 #endif // #if KATANA_PARSER_DEBUG
     parser.position = katana_parser_allocate(&parser, sizeof(KatanaSourcePosition));
-    output_init(&parser, mode);
+    output_init(&parser, mode, (options == &kKatanaDefaultOptions) ? arena : NULL);
+    if (options != &kKatanaDefaultOptions) {
+        katana_arena_destroy(arena);
+    }
     katanaparse(scanner, &parser);
     katanalex_destroy(scanner);
     katana_parser_clear_declarations(&parser);
@@ -448,7 +479,7 @@ void katana_destroy_rule(KatanaParser* parser, KatanaRule* rule)
         case KatanaRuleMedia:
             katana_destroy_media_rule(parser, (KatanaMediaRule*)rule);
             break;
-        case KatanaRuleUnkown:
+        case KatanaRuleUnknown:
             katana_parser_deallocate(parser, (void*)rule->name);
             katana_parser_deallocate(parser, rule);
             break;
@@ -469,7 +500,7 @@ KatanaRule* katana_new_unknown_rule(KatanaParser* parser, KatanaParserString* na
 {
     KatanaRule* rule = katana_parser_allocate(parser, sizeof(KatanaRule));
     rule->name = katana_string_to_characters(parser, name);
-    rule->type = KatanaRuleUnkown;
+    rule->type = KatanaRuleUnknown;
     return rule;
 }
 
@@ -1339,7 +1370,7 @@ void katanaerror(YYLTYPE* yyloc, void* scanner, struct KatanaInternalParser * pa
 #endif // #if KATANA_PARSER_DEBUG
 #endif // #ifdef KATANA_PARSER_DEBUG
 
-    KatanaError *e = (KatanaError *)malloc(sizeof(KatanaError));
+    KatanaError *e = (KatanaError *)katana_parser_allocate(parser, sizeof(KatanaError));
     e->type = KatanaParseError;
     e->first_line = yyloc->first_line;
     e->first_column = yyloc->first_column;
@@ -1348,6 +1379,29 @@ void katanaerror(YYLTYPE* yyloc, void* scanner, struct KatanaInternalParser * pa
     snprintf(e->message, KATANA_ERROR_MESSAGE_SIZE, "%s at %s", error,
              katanaget_text(*parser->scanner));
     katana_array_add(parser, e, &(parser->output->errors));
+}
+
+void katana_record_comment(KatanaParser* parser, const char* text, size_t len, KATANALTYPE* loc)
+{
+    if (NULL == parser || NULL == parser->output || NULL == text)
+        return;
+
+    const char* inner = text;
+    size_t inner_len = len;
+    if (inner_len >= 4 && inner[0] == '/' && inner[1] == '*' &&
+        inner[inner_len - 2] == '*' && inner[inner_len - 1] == '/') {
+        inner += 2;
+        inner_len -= 4;
+    }
+
+    KatanaParserString s = { (char*)inner, inner_len, inner_len };
+    KatanaComment* c = katana_parser_allocate(parser, sizeof(KatanaComment));
+    c->text = katana_string_to_characters(parser, &s);
+    c->first_line = loc ? loc->first_line : 0;
+    c->first_column = loc ? loc->first_column : 0;
+    c->last_line = loc ? loc->last_line : 0;
+    c->last_column = loc ? loc->last_column : 0;
+    katana_array_add(parser, c, &(parser->output->comments));
 }
 
 void katana_parser_log(KatanaParser* parser, const char * format, ...)
@@ -1454,7 +1508,7 @@ void katana_print_rule(KatanaParser* parser, KatanaRule* rule)
             break;
         case KatanaRuleSupports:
             break;
-        case KatanaRuleUnkown:
+        case KatanaRuleUnknown:
             break;
             
         default:
@@ -1696,23 +1750,18 @@ KatanaOutput* katana_dump_output(KatanaOutput* output)
 }
 
 
-static const char* katana_stringify_value_list(KatanaParser* parser, KatanaArray* values)
+static void katana_stringify_value_list_into(KatanaParser* parser, KatanaArray* values, KatanaParserString* buffer)
 {
     if (NULL == values)
-        return NULL;
-    KatanaParserString * buffer = katana_parser_allocate(parser, sizeof(KatanaParserString));
-    katana_string_init(parser, buffer);
+        return;
     for (size_t i = 0; i < values->length; ++i) {
         KatanaValue* value = values->data[i];
-        const char* value_str = katana_stringify_value(parser, value);
-        katana_string_append_characters(parser, value_str, buffer);
-        katana_parser_deallocate(parser, (void*) value_str);
-        value_str = NULL;
-        if ( i < values->length - 1 ) {
-            if ( value->unit != KATANA_VALUE_PARSER_OPERATOR ) {
-                if ( i < values->length - 2 ) {
-                    value = values->data[i+1];
-                    if ( value->unit != KATANA_VALUE_PARSER_OPERATOR ) {
+        katana_stringify_value_into(parser, value, buffer);
+        if (i < values->length - 1) {
+            if (value->unit != KATANA_VALUE_PARSER_OPERATOR) {
+                if (i < values->length - 2) {
+                    KatanaValue* next = values->data[i + 1];
+                    if (next->unit != KATANA_VALUE_PARSER_OPERATOR) {
                         katana_string_append_characters(parser, " ", buffer);
                     }
                 } else {
@@ -1721,17 +1770,25 @@ static const char* katana_stringify_value_list(KatanaParser* parser, KatanaArray
             }
         }
     }
-    const char * str = katana_string_to_characters(parser, (KatanaParserString*)buffer);
-    katana_parser_deallocate(parser, buffer->data);
-    katana_parser_deallocate(parser, (void*) buffer);
+}
+
+static const char* katana_stringify_value_list(KatanaParser* parser, KatanaArray* values)
+{
+    if (NULL == values)
+        return NULL;
+    KatanaParserString buffer;
+    katana_string_init(parser, &buffer);
+    katana_stringify_value_list_into(parser, values, &buffer);
+    const char* str = katana_string_to_characters(parser, &buffer);
+    katana_parser_deallocate(parser, buffer.data);
     return str;
 }
 
-static const char* katana_stringify_value(KatanaParser* parser, KatanaValue* value)
+static void katana_stringify_value_into(KatanaParser* parser, KatanaValue* value, KatanaParserString* buffer)
 {
-    // TODO: @(QFish) Handle this more gracefully X).
-    char str[256];
-    
+    if (NULL == value)
+        return;
+
     switch (value->unit) {
         case KATANA_VALUE_NUMBER:
         case KATANA_VALUE_PERCENTAGE:
@@ -1756,47 +1813,49 @@ static const char* katana_stringify_value(KatanaParser* parser, KatanaValue* val
         case KATANA_VALUE_HZ:
         case KATANA_VALUE_KHZ:
         case KATANA_VALUE_TURN:
-            snprintf(str, sizeof(str), "%s", value->raw);
+            if (value->raw)
+                katana_string_append_characters(parser, value->raw, buffer);
             break;
         case KATANA_VALUE_IDENT:
-            snprintf(str, sizeof(str), "%s", value->string);
-            break;
         case KATANA_VALUE_STRING:
-            // FIXME: @(QFish) Do we need double quote or not ?
-//            snprintf(str, sizeof(str), "\"%s\"", value->string);
-            snprintf(str, sizeof(str), "%s", value->string);
+        case KATANA_VALUE_DIMENSION:
+        case KATANA_VALUE_UNICODE_RANGE:
+            if (value->string)
+                katana_string_append_characters(parser, value->string, buffer);
             break;
         case KATANA_VALUE_PARSER_FUNCTION:
-        {
-            const char* args_str = katana_stringify_value_list(parser, value->function->args);
-            snprintf(str, sizeof(str), "%s%s)", value->function->name, args_str);
-            katana_parser_deallocate(parser, (void*) args_str);
-            break;
-        }
-        case KATANA_VALUE_PARSER_OPERATOR:
-            if (value->iValue != '=') {
-                snprintf(str, sizeof(str), " %c ", value->iValue);
-            } else {
-                snprintf(str, sizeof(str), " %c", value->iValue);
+            if (value->function) {
+                if (value->function->name)
+                    katana_string_append_characters(parser, value->function->name, buffer);
+                katana_stringify_value_list_into(parser, value->function->args, buffer);
+                katana_string_append_characters(parser, ")", buffer);
             }
             break;
+        case KATANA_VALUE_PARSER_OPERATOR: {
+            char op[4];
+            if (value->iValue != '=') {
+                snprintf(op, sizeof(op), " %c ", value->iValue);
+            } else {
+                snprintf(op, sizeof(op), " %c", value->iValue);
+            }
+            katana_string_append_characters(parser, op, buffer);
+            break;
+        }
         case KATANA_VALUE_PARSER_LIST:
-            return katana_stringify_value_list(parser, value->list);
+            katana_stringify_value_list_into(parser, value->list, buffer);
             break;
         case KATANA_VALUE_PARSER_HEXCOLOR:
-            snprintf(str, sizeof(str), "#%s", value->string);
+            katana_string_append_characters(parser, "#", buffer);
+            if (value->string)
+                katana_string_append_characters(parser, value->string, buffer);
             break;
         case KATANA_VALUE_URI:
-            snprintf(str, sizeof(str), "url(%s)", value->string);
+            katana_string_append_characters(parser, "url(", buffer);
+            if (value->string)
+                katana_string_append_characters(parser, value->string, buffer);
+            katana_string_append_characters(parser, ")", buffer);
             break;
         default:
-            katana_print("KATANA: Unknown Value unit.");
             break;
     }
-
-    size_t len = strlen(str);
-    char* dest = katana_parser_allocate(parser, len+1);
-    strcpy(dest, str);
-    dest[len] = '\0';
-    return dest;
 }

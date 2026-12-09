@@ -27,6 +27,8 @@
 #include "foundation.h"
 #include "parser.h"
 
+#include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <stdbool.h>
@@ -62,7 +64,7 @@ static void maybe_resize_string(struct KatanaInternalParser* parser,
 void katana_string_init(struct KatanaInternalParser* parser,
                         KatanaParserString* output) {
     output->data = katana_parser_allocate(parser, kDefaultStringBufferSize);
-    memset( output->data, 0, sizeof(kDefaultStringBufferSize) );
+    memset(output->data, 0, kDefaultStringBufferSize);
     output->length = 0;
     output->capacity = kDefaultStringBufferSize;
 }
@@ -142,7 +144,7 @@ const char* katana_string_to_characters_with_prefix_char(struct KatanaInternalPa
     char* buffer = katana_parser_allocate(parser, sizeof(char) * (str->length + 2));
     memcpy((buffer + 1), str->data, str->length);
     buffer[0] = prefix;
-    buffer[str->length] = '\0';
+    buffer[str->length + 1] = '\0';
     return buffer;
 }
 
@@ -252,4 +254,70 @@ void* katana_parser_allocate(struct KatanaInternalParser* parser, size_t size) {
 
 void katana_parser_deallocate(struct KatanaInternalParser* parser, void* ptr) {
     parser->options->deallocator(parser->options->userdata, ptr);
+}
+
+/**
+ *  Chunked bump arena
+ */
+static const size_t kKatanaArenaDefaultChunkSize = 8192;
+
+typedef struct KatanaArenaChunk {
+    struct KatanaArenaChunk* next;
+    size_t capacity;
+    size_t used;
+    alignas(max_align_t) unsigned char data[];
+} KatanaArenaChunk;
+
+struct KatanaArena {
+    KatanaArenaChunk* head;
+};
+
+KatanaArena* katana_arena_create(void) {
+    KatanaArena* arena = calloc(1, sizeof(KatanaArena));
+    return arena;
+}
+
+void* katana_arena_alloc(void* userdata, size_t size) {
+    KatanaArena* arena = (KatanaArena*)userdata;
+    const size_t align = alignof(max_align_t);
+    size_t aligned = (size + (align - 1)) & ~(align - 1);
+    if (aligned == 0) {
+        aligned = align;
+    }
+
+    KatanaArenaChunk* chunk = arena->head;
+    if (nullptr == chunk || chunk->used + aligned > chunk->capacity) {
+        size_t cap = aligned > kKatanaArenaDefaultChunkSize ? aligned : kKatanaArenaDefaultChunkSize;
+        KatanaArenaChunk* next = malloc(sizeof(KatanaArenaChunk) + cap);
+        if (nullptr == next) {
+            return nullptr;
+        }
+        next->next = chunk;
+        next->capacity = cap;
+        next->used = 0;
+        arena->head = next;
+        chunk = next;
+    }
+
+    void* ptr = chunk->data + chunk->used;
+    chunk->used += aligned;
+    return ptr;
+}
+
+void katana_arena_free_noop(void* userdata, void* ptr) {
+    (void)userdata;
+    (void)ptr;
+}
+
+void katana_arena_destroy(KatanaArena* arena) {
+    if (nullptr == arena) {
+        return;
+    }
+    KatanaArenaChunk* chunk = arena->head;
+    while (nullptr != chunk) {
+        KatanaArenaChunk* next = chunk->next;
+        free(chunk);
+        chunk = next;
+    }
+    free(arena);
 }

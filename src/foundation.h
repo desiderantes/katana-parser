@@ -124,6 +124,15 @@ void* katana_array_remove_at(struct KatanaInternalParser* parser, int index, Kat
  */
 void* katana_parser_allocate(struct KatanaInternalParser* parser, size_t size);
 void katana_parser_deallocate(struct KatanaInternalParser* parser, void* ptr);
+
+/**
+ *  Chunked bump arena owned by KatanaOutput
+ */
+typedef struct KatanaArena KatanaArena;
+KatanaArena* katana_arena_create(void);
+void* katana_arena_alloc(void* arena, size_t size);
+void katana_arena_free_noop(void* arena, void* ptr);
+void katana_arena_destroy(KatanaArena* arena);
     
 #ifdef __cplusplus
 }

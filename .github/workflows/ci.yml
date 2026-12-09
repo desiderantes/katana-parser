@@ -79,15 +79,16 @@ jobs:
           sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip
           python3 -m pip install --break-system-packages 'meson>=1.10'
 
-      - name: Build libkatana
+      - name: Build libkatana (ASan + UBSan)
         env:
           CC: gcc-14
         run: |
-          meson setup build
+          meson setup build -Db_sanitize=address,undefined
           meson compile -C build
 
-      - name: Run css-parsing-tests scorecard
+      - name: Run css-parsing-tests scorecard (strict)
         run: |
           ./build/css_parsing_tests \
             --tests-dir css-parsing-tests \
-            --summary "$GITHUB_STEP_SUMMARY"
+            --summary "$GITHUB_STEP_SUMMARY" \
+            --strict

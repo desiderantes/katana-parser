@@ -83,7 +83,7 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 
 %%
 
-\/\*[^*]*\*+([^/*][^*]*\*+)*\/  { /* ignore comments */ }
+\/\*[^*]*\*+([^/*][^*]*\*+)*\/  { katana_record_comment(parser, yytext, (size_t)yyleng, yylloc); }
 
 [ \t\r\n\f]+                    {KATANA_TOKEN(KATANA_CSS_WHITESPACE)}
 

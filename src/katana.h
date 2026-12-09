@@ -40,7 +40,8 @@ extern "C" {
 #define KATANA_ERROR_MESSAGE_SIZE 100
 
 typedef enum {
-    KatanaRuleUnkown,
+    KatanaRuleUnknown = 0,
+    KatanaRuleUnkown = KatanaRuleUnknown, /* deprecated alias */
     KatanaRuleStyle,
     KatanaRuleImport,
     KatanaRuleMedia,
@@ -300,8 +301,12 @@ typedef struct {
 } KatanaStyleRule;
 
 typedef struct {
-    const char* comment;
-} KatanaComment; // unused for right
+    const char* text;
+    int first_line;
+    int first_column;
+    int last_line;
+    int last_column;
+} KatanaComment;
 
 /**
  * The `@font-face` at-rule.
@@ -310,14 +315,6 @@ typedef struct {
     KatanaRule base;
     KatanaArray* /* KatanaDeclaration */ declarations;
 } KatanaFontFaceRule;
-
-/**
- * The `@host` at-rule.
- */
-typedef struct {
-    KatanaRule base;
-    KatanaArray* /* KatanaRule */ host;
-} KatanaHostRule;
 
 /**
  * The `@import` at-rule.
@@ -410,7 +407,7 @@ typedef struct KatanaSelector {
     struct KatanaSelector* tagHistory;
 } KatanaSelector;
     
-unsigned katana_calc_specificity_for_selector(KatanaSelector* selector);
+unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector);
 
 typedef struct {
 	// property name
@@ -418,7 +415,6 @@ typedef struct {
 	
 	// property value
     KatanaArray* /* KatanaValue */ values;
-    const char* string;
 
 	// is this property marked important
     bool important;
@@ -514,6 +510,8 @@ typedef struct KatanaInternalOutput {
     };
     KatanaParserMode mode;
     KatanaArray /* KatanaError */ errors;
+    KatanaArray /* KatanaComment */ comments;
+    void* _arena;
 } KatanaOutput;
 
 /**
@@ -526,6 +524,11 @@ typedef struct KatanaInternalOutput {
  *  @return The result of parsing
  */
 KatanaOutput* katana_parse(const char* str, size_t len, KatanaParserMode mode);
+
+/**
+ *  Convenience wrapper for NUL-terminated CSS strings.
+ */
+KatanaOutput* katana_parse_string(const char* str, KatanaParserMode mode);
 
 /**
  *  Parse a complete CSS file

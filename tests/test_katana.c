@@ -32,7 +32,7 @@
 
 static KatanaOutput* parse_str(const char* css, KatanaParserMode mode)
 {
-    KatanaOutput* out = katana_parse(css, strlen(css), mode);
+    KatanaOutput* out = katana_parse_string(css, mode);
     assert(out != nullptr);
     assert(out->mode == mode);
     return out;
@@ -196,6 +196,16 @@ static void test_is_and_where_selectors(void)
     /* button (1) + max(.close=0x100, #primary=0x10000) = 0x10001 */
     assert(katana_calc_specificity_for_selector(s1) == 0x10001);
     katana_destroy_output(out);
+
+    /* Selectors Level 4 :not() with selector list */
+    out = parse_str("button:not(.disabled, #hidden) { opacity: 1; }",
+                    KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 1);
+    KatanaStyleRule* r2 = out->stylesheet->rules.data[0];
+    KatanaSelector* s2 = r2->selectors->data[0];
+    assert(katana_calc_specificity_for_selector(s2) == 0x10001);
+    katana_destroy_output(out);
 }
 
 static void test_empty_declarations(void)
@@ -271,13 +281,13 @@ static void test_unknown_at_rules_and_eof(void)
         assert(out->stylesheet != nullptr);
         assert(out->stylesheet->rules.length == 1);
         KatanaRule* r = out->stylesheet->rules.data[0];
-        assert(r->type == KatanaRuleUnkown);
+        assert(r->type == KatanaRuleUnknown);
         assert(r->name != nullptr && strcmp(r->name, "@foo") == 0);
         katana_destroy_output(out);
 
         out = parse_str(cases[i], KatanaParserModeRule);
         assert(out->rule != nullptr);
-        assert(out->rule->type == KatanaRuleUnkown);
+        assert(out->rule->type == KatanaRuleUnknown);
         katana_destroy_output(out);
     }
 
@@ -287,7 +297,7 @@ static void test_unknown_at_rules_and_eof(void)
     assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 2);
     KatanaRule* r0 = out->stylesheet->rules.data[0];
     KatanaRule* r1 = out->stylesheet->rules.data[1];
-    assert(r0->type == KatanaRuleUnkown && strcmp(r0->name, "@layer") == 0);
+    assert(r0->type == KatanaRuleUnknown && strcmp(r0->name, "@layer") == 0);
     assert(r1->type == KatanaRuleStyle);
     katana_destroy_output(out);
 }
@@ -329,6 +339,48 @@ static void test_qualified_rules_and_single_declaration(void)
     out = parse_str("@foo:", KatanaParserModeDeclaration);
     assert(out->declaration == nullptr);
     katana_destroy_output(out);
+
+    /* Long CSS value (>256 bytes) must not truncate in decl->raw */
+    const char* long_decl =
+        "background-image: linear-gradient(135deg, "
+        "#11223344 0%, #22334455 5%, #33445566 10%, #44556677 15%, "
+        "#55667788 20%, #66778899 25%, #778899aa 30%, #8899aabb 35%, "
+        "#99aabbcc 40%, #aabbccdd 45%, #bbccddee 50%, #ccddeeff 55%, "
+        "#11223344 60%, #22334455 65%, #33445566 70%, #44556677 75%, "
+        "#55667788 80%, #66778899 85%, #778899aa 90%, #8899aabb 95%, "
+        "#ddeeff00 100%)";
+    out = parse_str(long_decl, KatanaParserModeDeclaration);
+    assert(out->declaration != nullptr);
+    assert(out->declaration->raw != nullptr);
+    assert(strlen(out->declaration->raw) > 256);
+    assert(strstr(out->declaration->raw, "#ddeeff00") != nullptr);
+    katana_destroy_output(out);
+}
+
+static void test_comments(void)
+{
+    const char* css =
+        "/* Theme: Bear2 */\n"
+        "window { color: #fff ! /* priority */ important; }\n"
+        "/**/\n";
+    KatanaOutput* out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 1);
+    assert(out->comments.length == 3);
+
+    KatanaComment* c0 = out->comments.data[0];
+    KatanaComment* c1 = out->comments.data[1];
+    KatanaComment* c2 = out->comments.data[2];
+    assert(strcmp(c0->text, " Theme: Bear2 ") == 0);
+    assert(c0->first_line == 1);
+    assert(strcmp(c1->text, " priority ") == 0);
+    assert(c1->first_line == 2);
+    assert(strcmp(c2->text, "") == 0);
+    assert(c2->first_line == 3);
+
+    KatanaStyleRule* sr = out->stylesheet->rules.data[0];
+    KatanaDeclaration* d = sr->declarations->data[0];
+    assert(d->important == true);
+    katana_destroy_output(out);
 }
 
 int main(void)
@@ -342,6 +394,7 @@ int main(void)
     test_important_edge_cases();
     test_unknown_at_rules_and_eof();
     test_qualified_rules_and_single_declaration();
+    test_comments();
     puts("All katana tests passed.");
     return 0;
 }

@@ -327,6 +327,11 @@ maybe_sgml:
   | maybe_sgml KATANA_CSS_WHITESPACE
   ;
 
+maybe_sgml_cd:
+    /* empty */
+  | maybe_sgml_cd KATANA_CSS_SGML_CD maybe_space
+  ;
+
 closing_brace:
     '}'
   | TOKEN_EOF
@@ -873,7 +878,7 @@ at_selector_end:
   ;
 
 ruleset:
-    before_selector_list selector_list at_selector_end maybe_sgml at_rule_header_end '{' at_rule_body_start maybe_space_before_declaration declaration_list closing_brace { $$ = katana_new_style_rule(parser, $2); }
+    before_selector_list selector_list at_selector_end maybe_sgml_cd at_rule_header_end '{' at_rule_body_start maybe_space_before_declaration declaration_list closing_brace { $$ = katana_new_style_rule(parser, $2); }
   | before_selector_list at_selector_end at_rule_header_end '{' at_rule_body_start maybe_space_before_declaration declaration_list closing_brace { $$ = katana_new_style_rule(parser, katana_new_selector_list(parser)); }
   ;
 
@@ -1199,26 +1204,16 @@ pseudo:
     
     }
   | ':' KATANA_CSS_FUNCTION selector_recovery closing_parenthesis { YYERROR; }
-  | ':' KATANA_CSS_NOTFUNCTION maybe_space simple_selector maybe_space closing_parenthesis {
-
-        if (!katana_selector_is_simple(parser, $4))
-            YYERROR;
-        else {
-            $$ = katana_new_selector(parser);
-            $$->match = KatanaSelectorMatchPseudoClass;
-            $$->pseudo = KatanaPseudoNot;
-
-            KatanaArray* array = katana_new_array(parser);
-            katana_selector_list_add(parser, katana_sink_floating_selector(parser, $4), array);
-            katana_adopt_selector_list(parser, array, $$);
-
-            katana_string_to_lowercase(parser, &$2);
-            katana_selector_set_value(parser, $$, &$2);
-        }
-    
+  | ':' KATANA_CSS_NOTFUNCTION maybe_space selector_list closing_parenthesis {
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoClass;
+        $$->pseudo = KatanaPseudoNot;
+        katana_adopt_selector_list(parser, $4, $$);
+        katana_string_to_lowercase(parser, &$2);
+        katana_selector_set_value(parser, $$, &$2);
     }
   | ':' KATANA_CSS_NOTFUNCTION selector_recovery closing_parenthesis { YYERROR; }
-  | ':' KATANA_CSS_ISFUNCTION maybe_space selector_list maybe_space closing_parenthesis {
+  | ':' KATANA_CSS_ISFUNCTION maybe_space selector_list closing_parenthesis {
         $$ = katana_new_selector(parser);
         $$->match = KatanaSelectorMatchPseudoClass;
         $$->pseudo = KatanaPseudoIs;
@@ -1227,7 +1222,7 @@ pseudo:
         katana_selector_set_value(parser, $$, &$2);
     }
   | ':' KATANA_CSS_ISFUNCTION selector_recovery closing_parenthesis { YYERROR; }
-  | ':' KATANA_CSS_WHEREFUNCTION maybe_space selector_list maybe_space closing_parenthesis {
+  | ':' KATANA_CSS_WHEREFUNCTION maybe_space selector_list closing_parenthesis {
         $$ = katana_new_selector(parser);
         $$->match = KatanaSelectorMatchPseudoClass;
         $$->pseudo = KatanaPseudoWhere;

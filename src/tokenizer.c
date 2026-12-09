@@ -226,16 +226,18 @@ double katana_characters_to_double(const char* data, size_t length, bool* ok)
             *ok = false;
         return 0.0;
     }
-    
-    char* bytes = malloc(sizeof(char) * (length + 1));
-    for (unsigned i = 0; i < length; ++i)
-        bytes[i] = data[i] < 0x7F ? data[i] : '?';
+
+    char stack_buf[64];
+    char* bytes = (length < sizeof(stack_buf)) ? stack_buf : malloc(length + 1);
+    for (size_t i = 0; i < length; ++i)
+        bytes[i] = ((unsigned char)data[i] < 0x7F) ? data[i] : '?';
     bytes[length] = '\0';
     char* end;
     double val = strtod(bytes, &end);
     if (ok)
-        *ok = (end == 0 || *end == '\0');
-	free(bytes);
+        *ok = (end == nullptr || *end == '\0');
+    if (bytes != stack_buf)
+        free(bytes);
     return val;
 }
 

@@ -484,7 +484,7 @@ unsigned calc_specificity_for_one_selector(const KatanaSelector* selector)
     return 0;
 }
 
-unsigned katana_calc_specificity_for_selector(KatanaSelector* selector)
+unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector)
 {
     if ( NULL == selector ) {
         return 0;

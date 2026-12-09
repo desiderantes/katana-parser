@@ -215,6 +215,7 @@ void katana_parse_internal_selector(KatanaParser* parser, KatanaArray* e);
 
 // Bison error
 void katanaerror(KATANALTYPE* yyloc, void* scanner, KatanaParser * parser, char*);
+void katana_record_comment(KatanaParser* parser, const char* text, size_t len, KATANALTYPE* loc);
 
 // Bison parser location
 KatanaSourcePosition* katana_parser_current_location(KatanaParser* parser, KATANALTYPE* yylloc);
