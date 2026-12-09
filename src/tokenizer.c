@@ -101,6 +101,7 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
         case KATANA_CSS_HOSTFUNCTION:
         case KATANA_CSS_HOSTCONTEXTFUNCTION:
         case KATANA_CSS_UNICODERANGE:
+        case KATANA_CSS_ATKEYWORD:
         {
             lval->string.data = text;
             lval->string.length = length;

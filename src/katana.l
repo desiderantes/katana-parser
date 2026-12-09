@@ -130,8 +130,6 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 "@-internal-supports-condition" {KATANA_TOKEN(KATANA_INTERNAL_SUPPORTS_CONDITION_SYM)}
 "@"{ident}                      {KATANA_TOKEN(KATANA_CSS_ATKEYWORD)}
 
-"!"{w}"important"               {KATANA_TOKEN(KATANA_CSS_IMPORTANT_SYM)}
-
 {num}rem                        {KATANA_TOKEN(KATANA_CSS_REMS)}
 {num}ch                         {KATANA_TOKEN(KATANA_CSS_CHS)}
 {num}__qem                      {KATANA_TOKEN(KATANA_CSS_QEMS)}

@@ -120,7 +120,7 @@ bool boolean;
 %token KATANA_INTERNAL_KEYFRAME_KEY_LIST_SYM
 %token KATANA_INTERNAL_SUPPORTS_CONDITION_SYM
 %token KATANA_CSS_KEYFRAMES_SYM
-%token KATANA_CSS_ATKEYWORD
+%token <string> KATANA_CSS_ATKEYWORD
 %token KATANA_CSS_IMPORTANT_SYM
 %token KATANA_CSS_MEDIA_NOT
 %token KATANA_CSS_MEDIA_ONLY
@@ -188,7 +188,7 @@ bool boolean;
 %type <mediaQueryExpList> media_query_exp_list maybe_and_media_query_exp_list
 %type <mediaQueryRestrictor> maybe_media_restrictor
 %type <relation> combinator
-%type <rule> valid_rule rule block_valid_rule block_rule import namespace media supports keyframes font_face ruleset
+%type <rule> valid_rule rule block_valid_rule block_rule import namespace media supports keyframes font_face ruleset unknown_at_rule
 %type <ruleList> block_rule_body block_rule_list
 %type <selector> selector simple_selector specifier_list specifier class attrib pseudo
 %type <selectorList> selector_list
@@ -307,6 +307,7 @@ valid_rule:
   | namespace
   | import
   | supports
+  | unknown_at_rule
   ;
 
 before_rule:
@@ -350,6 +351,7 @@ block_valid_rule:
   | keyframes
   | supports
   | namespace
+  | unknown_at_rule
   ;
 
 block_rule:
@@ -1210,6 +1212,20 @@ declaration:
         katana_end_declaration(parser, $6, isPropertyParsed);
     
     }
+  | property ':' maybe_space error_location prio {
+
+        $$ = false;
+        bool isPropertyParsed = false;
+        KatanaArray* empty_values = katana_new_value_list(parser);
+        $$ = katana_new_declaration(parser, &$1, $5, empty_values);
+        if (!$$) {
+            katana_parser_report_error(parser, $4, "InvalidPropertyValueCSSError");
+        } else {
+            isPropertyParsed = true;
+        }
+        katana_end_declaration(parser, $5, isPropertyParsed);
+
+    }
   | property ':' maybe_space error_location expr prio error error_recovery {
 
         /* When we encounter something like p {color: red !important fail;} we should drop the declaration */
@@ -1338,6 +1354,7 @@ term:
   | function maybe_space
   | calc_function maybe_space
   | '%' maybe_space { /* Handle width: %; */ $$ = katana_new_value(parser); $$->id = KatanaValueInvalid; $$->isInt = false; $$->unit = 0; }
+  | '!' maybe_space { $$ = katana_new_operator_value(parser, '!'); }
   | track_names_list maybe_space
   ;
 
@@ -1438,8 +1455,13 @@ calc_function:
   | KATANA_CSS_CALCFUNCTION maybe_space expr_recovery closing_parenthesis { YYERROR; }
   ;
 
-invalid_at:
-    KATANA_CSS_ATKEYWORD
+unknown_at_rule:
+    KATANA_CSS_ATKEYWORD rule_error_recovery semi_or_eof {
+        $$ = katana_new_unknown_rule(parser, &$1);
+    }
+  | KATANA_CSS_ATKEYWORD rule_error_recovery invalid_block {
+        $$ = katana_new_unknown_rule(parser, &$1);
+    }
   ;
 
 at_rule_recovery:
@@ -1465,12 +1487,6 @@ regular_invalid_at_rule_header:
     
     }
   | import_rule_start at_rule_header_recovery
-  | error_location invalid_at at_rule_header_recovery {
-
-        // katana_parser_resume_error_logging();
-        // katana_parser_report_error(parser, $1, "InvalidRuleCSSError regular_invalid_at_rule_header");
-    
-    }
   ;
 
 invalid_rule:

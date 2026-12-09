@@ -146,6 +146,7 @@ KatanaArray* katana_rule_list_add(KatanaParser* parser, KatanaRule* rule, Katana
 
 
 KatanaRule* katana_new_style_rule(KatanaParser* parser, KatanaArray* selectors);
+KatanaRule* katana_new_unknown_rule(KatanaParser* parser, KatanaParserString* name);
 
 
 void katana_start_declaration(KatanaParser* parser);

@@ -111,6 +111,7 @@ const KatanaOptions kKatanaDefaultOptions = {
 static void output_init(KatanaParser* parser, KatanaParserMode mode)
 {
     KatanaOutput* output = katana_parser_allocate(parser, sizeof(KatanaOutput));
+    memset(output, 0, sizeof(KatanaOutput));
     output->stylesheet = katana_new_stylesheet(parser);
     output->mode = mode;
     katana_array_init(parser, 0, &output->errors);
@@ -416,6 +417,10 @@ void katana_destroy_rule(KatanaParser* parser, KatanaRule* rule)
         case KatanaRuleMedia:
             katana_destroy_media_rule(parser, (KatanaMediaRule*)rule);
             break;
+        case KatanaRuleUnkown:
+            katana_parser_deallocate(parser, (void*)rule->name);
+            katana_parser_deallocate(parser, rule);
+            break;
             
         default:
             break;
@@ -428,6 +433,14 @@ void katana_destroy_rule_list(KatanaParser* parser, KatanaArray* rules)
     katana_parser_deallocate(parser, (void*) rules);
 }
 
+
+KatanaRule* katana_new_unknown_rule(KatanaParser* parser, KatanaParserString* name)
+{
+    KatanaRule* rule = katana_parser_allocate(parser, sizeof(KatanaRule));
+    rule->name = katana_string_to_characters(parser, name);
+    rule->type = KatanaRuleUnkown;
+    return rule;
+}
 
 KatanaRule* katana_new_style_rule(KatanaParser* parser, KatanaArray* selectors)
 {
@@ -771,8 +784,34 @@ void katana_value_list_steal_values(KatanaParser* parser, KatanaArray* values, K
 }
 
 
+static bool katana_is_ascii_important(const char* s)
+{
+    static const char kImportant[] = "important";
+    if (!s)
+        return false;
+    for (size_t i = 0; i < sizeof(kImportant) - 1; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        if (c >= 'A' && c <= 'Z')
+            c = (unsigned char)(c + ('a' - 'A'));
+        if (c != (unsigned char)kImportant[i])
+            return false;
+    }
+    return s[sizeof(kImportant) - 1] == '\0';
+}
+
 bool katana_new_declaration(KatanaParser* parser, KatanaParserString* name, bool important, KatanaArray* values)
 {
+    if (!important && values && values->length >= 2) {
+        KatanaValue* bang = values->data[values->length - 2];
+        KatanaValue* ident = values->data[values->length - 1];
+        if (bang && bang->unit == KATANA_VALUE_PARSER_OPERATOR && bang->iValue == '!' &&
+            ident && ident->unit == KATANA_VALUE_IDENT && katana_is_ascii_important(ident->string)) {
+            katana_destroy_value(parser, ident);
+            katana_destroy_value(parser, bang);
+            values->length -= 2;
+            important = true;
+        }
+    }
     KatanaDeclaration * decl = katana_parser_allocate(parser, sizeof(KatanaDeclaration));
     decl->property = katana_string_to_characters(parser, name);
     decl->important = important;

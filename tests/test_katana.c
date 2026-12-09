@@ -198,6 +198,100 @@ static void test_is_and_where_selectors(void)
     katana_destroy_output(out);
 }
 
+static void test_empty_declarations(void)
+{
+    const char* cases[] = {
+        "foo:",
+        "foo :",
+        "\n/**/ foo: ",
+        "foo:;",
+        " /**/ foo /**/ :",
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        KatanaOutput* out = parse_str(cases[i], KatanaParserModeDeclarationList);
+        assert(out->declarations != nullptr);
+        assert(out->declarations->length == 1);
+        KatanaDeclaration* d = out->declarations->data[0];
+        assert(strcmp(d->property, "foo") == 0);
+        assert(d->important == false);
+        assert(d->values != nullptr && d->values->length == 0);
+        assert(d->raw != nullptr && strcmp(d->raw, "") == 0);
+        katana_destroy_output(out);
+    }
+}
+
+static void test_important_edge_cases(void)
+{
+    /* Comment and whitespace between '!' and 'important', mixed ASCII case */
+    KatanaOutput* out = parse_str("foo: 9000  ! /**/\t IMPORTant /**/\x0c",
+                                  KatanaParserModeDeclarationList);
+    assert(out->declarations != nullptr && out->declarations->length == 1);
+    KatanaDeclaration* d = out->declarations->data[0];
+    assert(d->important == true);
+    assert(d->values->length == 1);
+    katana_destroy_output(out);
+
+    /* Non-ASCII dotted capital I (U+0130) must NOT match ASCII 'important' */
+    out = parse_str("foo: 9000 !\xC4\xB0mportant", KatanaParserModeDeclarationList);
+    assert(out->declarations != nullptr && out->declarations->length == 1);
+    d = out->declarations->data[0];
+    assert(d->important == false);
+    assert(d->values->length == 3);
+    katana_destroy_output(out);
+
+    /* Trailing '!' after '!important' invalidates !important flag, keeps tokens */
+    out = parse_str("foo: 9000 !important!", KatanaParserModeDeclarationList);
+    assert(out->declarations != nullptr && out->declarations->length == 1);
+    d = out->declarations->data[0];
+    assert(d->important == false);
+    assert(d->values->length == 4);
+    katana_destroy_output(out);
+
+    /* Stray '!' inside declaration list does not swallow following declaration */
+    out = parse_str("z:x!;a:b", KatanaParserModeDeclarationList);
+    assert(out->declarations != nullptr && out->declarations->length == 2);
+    KatanaDeclaration* d0 = out->declarations->data[0];
+    KatanaDeclaration* d1 = out->declarations->data[1];
+    assert(strcmp(d0->property, "z") == 0 && d0->important == false && d0->values->length == 2);
+    assert(strcmp(d1->property, "a") == 0 && d1->important == false && d1->values->length == 1);
+    katana_destroy_output(out);
+}
+
+static void test_unknown_at_rules_and_eof(void)
+{
+    const char* cases[] = {
+        "@foo",
+        "@foo bar; \t/* comment */",
+        " /**/ @foo bar{[(4",
+        "@foo { bar",
+        "@foo [ bar",
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        KatanaOutput* out = parse_str(cases[i], KatanaParserModeStylesheet);
+        assert(out->stylesheet != nullptr);
+        assert(out->stylesheet->rules.length == 1);
+        KatanaRule* r = out->stylesheet->rules.data[0];
+        assert(r->type == KatanaRuleUnkown);
+        assert(r->name != nullptr && strcmp(r->name, "@foo") == 0);
+        katana_destroy_output(out);
+
+        out = parse_str(cases[i], KatanaParserModeRule);
+        assert(out->rule != nullptr);
+        assert(out->rule->type == KatanaRuleUnkown);
+        katana_destroy_output(out);
+    }
+
+    /* Unknown at-rule followed by a normal style rule */
+    KatanaOutput* out = parse_str("@layer base { .a { color: red; } } .b { color: blue; }",
+                                  KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 2);
+    KatanaRule* r0 = out->stylesheet->rules.data[0];
+    KatanaRule* r1 = out->stylesheet->rules.data[1];
+    assert(r0->type == KatanaRuleUnkown && strcmp(r0->name, "@layer") == 0);
+    assert(r1->type == KatanaRuleStyle);
+    katana_destroy_output(out);
+}
+
 int main(void)
 {
     test_stylesheet_rules();
@@ -205,6 +299,9 @@ int main(void)
     test_error_recovery();
     test_custom_properties_and_hex_alpha();
     test_is_and_where_selectors();
+    test_empty_declarations();
+    test_important_edge_cases();
+    test_unknown_at_rules_and_eof();
     puts("All katana tests passed.");
     return 0;
 }
