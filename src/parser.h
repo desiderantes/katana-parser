@@ -208,6 +208,8 @@ void katana_parse_internal_keyframe_key_list(KatanaParser* parser, KatanaArray* 
 void katana_parse_internal_value(KatanaParser* parser, KatanaArray* e);
 void katana_parse_internal_media_list(KatanaParser* parser, KatanaArray* e);
 void katana_parse_internal_declaration_list(KatanaParser* parser, bool e);
+void katana_parse_internal_declaration(KatanaParser* parser, bool ok);
+void katana_flush_internal_declarations(KatanaParser* parser);
 void katana_parse_internal_selector(KatanaParser* parser, KatanaArray* e);
     
 

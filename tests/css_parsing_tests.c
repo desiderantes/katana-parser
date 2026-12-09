@@ -239,7 +239,10 @@ static unsigned int actual_count(const KatanaOutput* out, KatanaParserMode mode)
         case KatanaParserModeRule:
             return out->rule ? 1u : 0u;
         case KatanaParserModeDeclarationList:
-            return out->declarations ? out->declarations->length : 0u;
+            return (out->declarations ? out->declarations->length : 0u) +
+                   (out->stylesheet ? (out->stylesheet->rules.length + out->stylesheet->imports.length) : 0u);
+        case KatanaParserModeDeclaration:
+            return out->declaration ? 1u : 0u;
         default:
             return 0;
     }
@@ -274,7 +277,7 @@ static const Suite kSuites[] = {
     {"rule_list.json", KatanaParserModeStylesheet},
     {"one_rule.json", KatanaParserModeRule},
     {"declaration_list.json", KatanaParserModeDeclarationList},
-    {"one_declaration.json", KatanaParserModeDeclarationList},
+    {"one_declaration.json", KatanaParserModeDeclaration},
 };
 
 int main(int argc, char** argv)

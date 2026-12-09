@@ -122,6 +122,7 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 "@supports"                     {BEGIN(supports); KATANA_TOKEN(KATANA_CSS_SUPPORTS_SYM)}
 "@-internal-rule"               {KATANA_TOKEN(KATANA_INTERNAL_RULE_SYM)}
 "@-internal-decls"              {KATANA_TOKEN(KATANA_INTERNAL_DECLS_SYM)}
+"@-internal-decl"               {KATANA_TOKEN(KATANA_INTERNAL_DECL_SYM)}
 "@-internal-value"              {KATANA_TOKEN(KATANA_INTERNAL_VALUE_SYM)}
 "@-internal-selector"           {KATANA_TOKEN(KATANA_INTERNAL_SELECTOR_SYM)}
 "@-internal-media-list"         {BEGIN(mediaquery); KATANA_TOKEN(KATANA_INTERNAL_MEDIALIST_SYM)}

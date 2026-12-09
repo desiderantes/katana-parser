@@ -171,6 +171,12 @@ void katana_destroy_output(KatanaOutput* output)
                 output->declarations = NULL;
             }
             break;
+        case KatanaParserModeDeclaration:
+            if ( NULL != output->declaration ) {
+                katana_destroy_declaration(&parser, output->declaration);
+                output->declaration = NULL;
+            }
+            break;
     }
     katana_destroy_stylesheet(&parser, output->stylesheet);
     for (unsigned int i = 0; i < output->errors.length; ++i) {
@@ -190,6 +196,7 @@ static const KatanaParserString kKatanaParserModePrefixs[] = {
     KATANA_PARSER_STRING("@-internal-value "), // 17
     KATANA_PARSER_STRING("@-internal-selector "), // 20
     KATANA_PARSER_STRING("@-internal-decls "), // 17
+    KATANA_PARSER_STRING("@-internal-decl "), // 16
 };
 
 KatanaOutput* katana_parse(const char* str, size_t len, KatanaParserMode mode)
@@ -203,7 +210,8 @@ KatanaOutput* katana_parse(const char* str, size_t len, KatanaParserMode mode)
         case KatanaParserModeMediaList:
         case KatanaParserModeValue:
         case KatanaParserModeSelector:
-        case KatanaParserModeDeclarationList: {
+        case KatanaParserModeDeclarationList:
+        case KatanaParserModeDeclaration: {
             KatanaParserString prefix = kKatanaParserModePrefixs[mode];
             return katana_parse_fragment(prefix.data, prefix.length, str, len, mode);
         }
@@ -296,9 +304,7 @@ static KatanaOutput* katana_parse_with_options(const KatanaOptions* options,
     output_init(&parser, mode);
     katanaparse(scanner, &parser);
     katanalex_destroy(scanner);
-    if ( KatanaParserModeDeclarationList != mode ) {
-        katana_parser_clear_declarations(&parser);
-    }
+    katana_parser_clear_declarations(&parser);
     katana_parser_deallocate(&parser, parser.position);
 #if KATANA_PARSER_DEBUG
     katana_destroy_array(&parser, katana_destroy_selector, parser.parsed_selectors);
@@ -335,9 +341,34 @@ void katana_parse_internal_media_list(KatanaParser* parser, KatanaArray* e)
     parser->output->medias = e;
 }
 
+void katana_flush_internal_declarations(KatanaParser* parser)
+{
+    if (NULL == parser->output->declarations) {
+        parser->output->declarations = katana_new_array(parser);
+    }
+    if (NULL != parser->parsed_declarations) {
+        for (unsigned int i = 0; i < parser->parsed_declarations->length; ++i) {
+            katana_array_add(parser, parser->parsed_declarations->data[i], parser->output->declarations);
+        }
+        parser->parsed_declarations->length = 0;
+    }
+}
+
 void katana_parse_internal_declaration_list(KatanaParser* parser, bool e)
 {
-    parser->output->declarations = parser->parsed_declarations;
+    (void)e;
+    katana_flush_internal_declarations(parser);
+}
+
+void katana_parse_internal_declaration(KatanaParser* parser, bool ok)
+{
+    if (ok && NULL != parser->parsed_declarations && parser->parsed_declarations->length > 0) {
+        parser->output->declaration = parser->parsed_declarations->data[0];
+        for (unsigned int i = 1; i < parser->parsed_declarations->length; ++i) {
+            katana_destroy_declaration(parser, parser->parsed_declarations->data[i]);
+        }
+        parser->parsed_declarations->length = 0;
+    }
 }
 
 void katana_parse_internal_selector(KatanaParser* parser, KatanaArray* e)
@@ -461,7 +492,7 @@ KatanaRule* katana_new_style_rule(KatanaParser* parser, KatanaArray* selectors)
 
 void katana_destroy_style_rule(KatanaParser* parser, KatanaStyleRule* e)
 {
-    assert(e->selectors->length);
+    assert(e->selectors != NULL);
 
     katana_destroy_array(parser, katana_destroy_selector, e->selectors);
     katana_parser_deallocate(parser, (void*) e->selectors);
@@ -1654,6 +1685,10 @@ KatanaOutput* katana_dump_output(KatanaOutput* output)
             break;
         case KatanaParserModeDeclarationList:
             katana_print_declaration_list(&parser, output->declarations);
+            break;
+        case KatanaParserModeDeclaration:
+            if (NULL != output->declaration)
+                katana_print_declaration(&parser, output->declaration);
             break;
     }
     katana_print("\n");

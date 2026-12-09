@@ -292,6 +292,45 @@ static void test_unknown_at_rules_and_eof(void)
     katana_destroy_output(out);
 }
 
+static void test_qualified_rules_and_single_declaration(void)
+{
+    /* Empty-selector qualified rule and CDO/CDC handling */
+    KatanaOutput* out = parse_str(" /**/ { color: #aaa  ", KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 1);
+    KatanaStyleRule* sr = out->stylesheet->rules.data[0];
+    assert(sr->base.type == KatanaRuleStyle && sr->selectors->length == 0);
+    assert(sr->declarations->length == 1);
+    katana_destroy_output(out);
+
+    out = parse_str(" <!-- --> a<!---->{", KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 1);
+    katana_destroy_output(out);
+
+    /* At-rules mixed into KatanaParserModeDeclarationList */
+    out = parse_str("@import 'foo.css'; a:b; @import 'bar.css'", KatanaParserModeDeclarationList);
+    assert(out->declarations != nullptr && out->declarations->length == 1);
+    assert(out->stylesheet != nullptr && out->stylesheet->imports.length == 2);
+    katana_destroy_output(out);
+
+    out = parse_str("@media screen { div{;}} a:b;; @media print{div{",
+                    KatanaParserModeDeclarationList);
+    assert(out->declarations != nullptr && out->declarations->length == 1);
+    assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 2);
+    katana_destroy_output(out);
+
+    /* Single-declaration mode (semicolons belong to the value) */
+    out = parse_str("foo:;bar:;", KatanaParserModeDeclaration);
+    assert(out->declaration != nullptr);
+    assert(strcmp(out->declaration->property, "foo") == 0);
+    assert(out->declaration->important == false);
+    assert(out->declaration->values->length == 4);
+    katana_destroy_output(out);
+
+    out = parse_str("@foo:", KatanaParserModeDeclaration);
+    assert(out->declaration == nullptr);
+    katana_destroy_output(out);
+}
+
 int main(void)
 {
     test_stylesheet_rules();
@@ -302,6 +341,7 @@ int main(void)
     test_empty_declarations();
     test_important_edge_cases();
     test_unknown_at_rules_and_eof();
+    test_qualified_rules_and_single_declaration();
     puts("All katana tests passed.");
     return 0;
 }

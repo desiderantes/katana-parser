@@ -112,6 +112,7 @@ bool boolean;
 %token KATANA_CSS_CHARSET_SYM
 %token KATANA_CSS_NAMESPACE_SYM
 %token KATANA_INTERNAL_DECLS_SYM
+%token KATANA_INTERNAL_DECL_SYM
 %token KATANA_INTERNAL_MEDIALIST_SYM
 %token KATANA_INTERNAL_RULE_SYM
 %token KATANA_INTERNAL_SELECTOR_SYM
@@ -188,19 +189,20 @@ bool boolean;
 %type <mediaQueryExpList> media_query_exp_list maybe_and_media_query_exp_list
 %type <mediaQueryRestrictor> maybe_media_restrictor
 %type <relation> combinator
-%type <rule> valid_rule rule block_valid_rule block_rule import namespace media supports keyframes font_face ruleset unknown_at_rule
+%type <rule> valid_rule rule block_valid_rule block_rule import namespace media supports keyframes font_face ruleset unknown_at_rule at_rule
 %type <ruleList> block_rule_body block_rule_list
 %type <selector> selector simple_selector specifier_list specifier class attrib pseudo
 %type <selectorList> selector_list
 %type <string> maybe_ns_prefix string_or_uri medium keyframe_name namespace_selector element_name attr_name ident_or_string property
-%type <value> key track_names_list term unary_term function calc_func_term calc_function
-%type <valueList> maybe_media_value key_list ident_list expr calc_func_paren_expr calc_func_expr
+%type <value> key track_names_list term single_decl_term unary_term function calc_func_term calc_function
+%type <valueList> maybe_media_value key_list ident_list expr single_decl_expr calc_func_paren_expr calc_func_expr
 
 %%
 
 stylesheet:
     maybe_charset maybe_sgml rule_list
   | katana_internal_decls
+  | katana_internal_decl
   | katana_internal_rule
   | katana_internal_selector
   | katana_internal_value
@@ -210,7 +212,7 @@ stylesheet:
   ;
 
 katana_internal_rule:
-    KATANA_INTERNAL_RULE_SYM maybe_space valid_rule maybe_space TOKEN_EOF { katana_parse_internal_rule(parser, $3); }
+    KATANA_INTERNAL_RULE_SYM maybe_sgml valid_rule maybe_space TOKEN_EOF { katana_parse_internal_rule(parser, $3); }
   ;
 
 katana_internal_keyframe_rule:
@@ -221,12 +223,79 @@ katana_internal_keyframe_key_list:
     KATANA_INTERNAL_KEYFRAME_KEY_LIST_SYM maybe_space key_list TOKEN_EOF { katana_parse_internal_keyframe_key_list(parser, $3); }
   ;
 
+at_rule:
+    media
+  | font_face
+  | keyframes
+  | namespace
+  | import
+  | supports
+  | unknown_at_rule
+  ;
+
+internal_decl_item:
+    ';' maybe_space
+  | declaration ';' maybe_space {
+        katana_flush_internal_declarations(parser);
+        katana_start_declaration(parser);
+    }
+  | at_rule maybe_space {
+        if ($1)
+            katana_add_rule(parser, $1);
+        katana_start_declaration(parser);
+    }
+  ;
+
+internal_decl_list:
+    /* empty */
+  | internal_decl_list internal_decl_item
+  ;
+
 katana_internal_decls:
-    KATANA_INTERNAL_DECLS_SYM maybe_space_before_declaration declaration_list TOKEN_EOF {
+    KATANA_INTERNAL_DECLS_SYM maybe_space_before_declaration internal_decl_list TOKEN_EOF {
 
         /* can be empty */
-        katana_parse_internal_declaration_list(parser, $3);
-    
+        katana_parse_internal_declaration_list(parser, true);
+
+    }
+  | KATANA_INTERNAL_DECLS_SYM maybe_space_before_declaration internal_decl_list declaration TOKEN_EOF {
+
+        katana_flush_internal_declarations(parser);
+        katana_parse_internal_declaration_list(parser, $4);
+
+    }
+  ;
+
+single_decl_term:
+    term
+  | ';' maybe_space { $$ = katana_new_operator_value(parser, ';'); }
+  | ':' maybe_space { $$ = katana_new_operator_value(parser, ':'); }
+  ;
+
+single_decl_expr:
+    single_decl_term {
+        $$ = katana_new_value_list(parser);
+        katana_value_list_add(parser, $1, $$);
+    }
+  | single_decl_expr operator single_decl_term {
+        $$ = $1;
+        katana_value_list_add(parser, katana_new_operator_value(parser, $2), $$);
+        katana_value_list_add(parser, $3, $$);
+    }
+  | single_decl_expr single_decl_term {
+        $$ = $1;
+        katana_value_list_add(parser, $2, $$);
+    }
+  ;
+
+katana_internal_decl:
+    KATANA_INTERNAL_DECL_SYM maybe_space_before_declaration property ':' maybe_space single_decl_expr TOKEN_EOF {
+        bool ok = katana_new_declaration(parser, &$3, false, $6);
+        katana_parse_internal_declaration(parser, ok);
+    }
+  | KATANA_INTERNAL_DECL_SYM maybe_space_before_declaration property ':' maybe_space TOKEN_EOF {
+        bool ok = katana_new_declaration(parser, &$3, false, katana_new_value_list(parser));
+        katana_parse_internal_declaration(parser, ok);
     }
   ;
 
@@ -804,7 +873,8 @@ at_selector_end:
   ;
 
 ruleset:
-    before_selector_list selector_list at_selector_end at_rule_header_end '{' at_rule_body_start maybe_space_before_declaration declaration_list closing_brace { $$ = katana_new_style_rule(parser, $2); }
+    before_selector_list selector_list at_selector_end maybe_sgml at_rule_header_end '{' at_rule_body_start maybe_space_before_declaration declaration_list closing_brace { $$ = katana_new_style_rule(parser, $2); }
+  | before_selector_list at_selector_end at_rule_header_end '{' at_rule_body_start maybe_space_before_declaration declaration_list closing_brace { $$ = katana_new_style_rule(parser, katana_new_selector_list(parser)); }
   ;
 
 before_selector_group_item:

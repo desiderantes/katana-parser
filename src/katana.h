@@ -493,6 +493,9 @@ typedef enum KatanaParserMode {
 
 	// Inline stylesheet like "width: 20px; height: 20px;"
     KatanaParserModeDeclarationList,
+
+	// Single CSS declaration like "color: red !important"
+    KatanaParserModeDeclaration,
 } KatanaParserMode;
     
 typedef struct KatanaInternalOutput {
@@ -506,6 +509,7 @@ typedef struct KatanaInternalOutput {
         KatanaArray* values;
         KatanaArray* medias;
         KatanaArray* /* KatanaDeclaration */ declarations;
+        KatanaDeclaration* declaration;
         KatanaArray* selectors;
     };
     KatanaParserMode mode;
