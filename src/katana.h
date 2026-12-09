@@ -26,12 +26,24 @@
 
 // CSS Spec: http://www.w3.org/TR/css-syntax-3/
 
-#ifndef __Katana__katana__
-#define __Katana__katana__
+#ifndef KATANA_H
+#define KATANA_H
 
 #include <stdio.h>
 #include <stdbool.h>
 #include <stddef.h>
+
+#if defined(_WIN32) || defined(__CYGWIN__)
+#  if defined(KATANA_BUILDING)
+#    define KATANA_API __declspec(dllexport)
+#  else
+#    define KATANA_API __declspec(dllimport)
+#  endif
+#elif defined(__GNUC__) && __GNUC__ >= 4
+#  define KATANA_API __attribute__((visibility("default")))
+#else
+#  define KATANA_API
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -39,9 +51,10 @@ extern "C" {
 
 #define KATANA_ERROR_MESSAGE_SIZE 100
 
+typedef struct KatanaArena KatanaArena;
+
 typedef enum {
     KatanaRuleUnknown = 0,
-    KatanaRuleUnkown = KatanaRuleUnknown, /* deprecated alias */
     KatanaRuleStyle,
     KatanaRuleImport,
     KatanaRuleMedia,
@@ -49,7 +62,6 @@ typedef enum {
     KatanaRuleSupports,
     KatanaRuleKeyframes,
     KatanaRuleCharset,
-    KatanaRuleHost,
 } KatanaRuleType;
 
 typedef enum {
@@ -180,78 +192,59 @@ typedef enum {
 
 typedef enum {
     KATANA_VALUE_UNKNOWN = 0,
-    KATANA_VALUE_NUMBER = 1,
-    KATANA_VALUE_PERCENTAGE = 2,
-    KATANA_VALUE_EMS = 3,
-    KATANA_VALUE_EXS = 4,
-
-	// double
-    KATANA_VALUE_PX = 5,
-    KATANA_VALUE_CM = 6,
-    KATANA_VALUE_MM = 7,
-    KATANA_VALUE_IN = 8,
-    KATANA_VALUE_PT = 9,
-    KATANA_VALUE_PC = 10,
-    KATANA_VALUE_DEG = 11,
-    KATANA_VALUE_RAD = 12,
-    KATANA_VALUE_GRAD = 13,
-    KATANA_VALUE_MS = 14,
-    KATANA_VALUE_S = 15,
-    KATANA_VALUE_HZ = 16,
-    KATANA_VALUE_KHZ = 17,
-    KATANA_VALUE_DIMENSION = 18,
-    KATANA_VALUE_STRING = 19,
-    KATANA_VALUE_URI = 20,
-    KATANA_VALUE_IDENT = 21,
-    KATANA_VALUE_ATTR = 22,
-    KATANA_VALUE_COUNTER = 23,
-    KATANA_VALUE_RECT = 24,
-    KATANA_VALUE_RGBCOLOR = 25,
-
-    KATANA_VALUE_VW = 26,
-    KATANA_VALUE_VH = 27,
-    KATANA_VALUE_VMIN = 28,
-    KATANA_VALUE_VMAX = 29,
-    KATANA_VALUE_DPPX = 30,
-    KATANA_VALUE_DPI = 31,
-    KATANA_VALUE_DPCM = 32,
-    KATANA_VALUE_FR = 33,
-    KATANA_VALUE_UNICODE_RANGE = 102,
-    
-    KATANA_VALUE_PARSER_OPERATOR = 103,
-    KATANA_VALUE_PARSER_INTEGER = 104,
-    KATANA_VALUE_PARSER_HEXCOLOR = 105,
-    KATANA_VALUE_PARSER_FUNCTION = 0x100001,
-    KATANA_VALUE_PARSER_LIST     = 0x100002,
-    KATANA_VALUE_PARSER_Q_EMS    = 0x100003,
-    
-    KATANA_VALUE_PARSER_IDENTIFIER = 106,
-    
-    KATANA_VALUE_TURN = 107,
-    KATANA_VALUE_REMS = 108,
-    KATANA_VALUE_CHS = 109,
-    
-    KATANA_VALUE_COUNTER_NAME = 110,
-    
-    KATANA_VALUE_SHAPE = 111,
-    
-    KATANA_VALUE_QUAD = 112,
-    
-    KATANA_VALUE_CALC = 113,
-    KATANA_VALUE_CALC_PERCENTAGE_WITH_NUMBER = 114,
-    KATANA_VALUE_CALC_PERCENTAGE_WITH_LENGTH = 115,
-    KATANA_VALUE_VARIABLE_NAME = 116,
-    
-    KATANA_VALUE_PROPERTY_ID = 117,
-    KATANA_VALUE_VALUE_ID = 118
+    KATANA_VALUE_NUMBER,
+    KATANA_VALUE_PERCENTAGE,
+    KATANA_VALUE_EMS,
+    KATANA_VALUE_EXS,
+    KATANA_VALUE_REMS,
+    KATANA_VALUE_CHS,
+    KATANA_VALUE_PX,
+    KATANA_VALUE_CM,
+    KATANA_VALUE_MM,
+    KATANA_VALUE_IN,
+    KATANA_VALUE_PT,
+    KATANA_VALUE_PC,
+    KATANA_VALUE_DEG,
+    KATANA_VALUE_RAD,
+    KATANA_VALUE_GRAD,
+    KATANA_VALUE_TURN,
+    KATANA_VALUE_MS,
+    KATANA_VALUE_S,
+    KATANA_VALUE_HZ,
+    KATANA_VALUE_KHZ,
+    KATANA_VALUE_DIMENSION,
+    KATANA_VALUE_STRING,
+    KATANA_VALUE_URI,
+    KATANA_VALUE_IDENT,
+    KATANA_VALUE_ATTR,
+    KATANA_VALUE_COUNTER,
+    KATANA_VALUE_RECT,
+    KATANA_VALUE_RGBCOLOR,
+    KATANA_VALUE_VW,
+    KATANA_VALUE_VH,
+    KATANA_VALUE_VMIN,
+    KATANA_VALUE_VMAX,
+    KATANA_VALUE_DPPX,
+    KATANA_VALUE_DPI,
+    KATANA_VALUE_DPCM,
+    KATANA_VALUE_FR,
+    KATANA_VALUE_UNICODE_RANGE,
+    KATANA_VALUE_PARSER_OPERATOR,
+    KATANA_VALUE_PARSER_INTEGER,
+    KATANA_VALUE_PARSER_HEXCOLOR,
+    KATANA_VALUE_PARSER_FUNCTION,
+    KATANA_VALUE_PARSER_LIST,
+    KATANA_VALUE_PARSER_IDENTIFIER,
+    KATANA_VALUE_COUNTER_NAME,
+    KATANA_VALUE_SHAPE,
+    KATANA_VALUE_QUAD,
+    KATANA_VALUE_CALC,
+    KATANA_VALUE_CALC_PERCENTAGE_WITH_NUMBER,
+    KATANA_VALUE_CALC_PERCENTAGE_WITH_LENGTH,
+    KATANA_VALUE_VARIABLE_NAME,
+    KATANA_VALUE_PROPERTY_ID,
+    KATANA_VALUE_VALUE_ID,
 } KatanaValueUnit;
-
-//typedef enum {
-//    KATANA_VALUE_PARSER_OPERATOR = 0x100000,
-//    KATANA_VALUE_PARSER_FUNCTION = 0x100001,
-//    KATANA_VALUE_PARSER_LIST     = 0x100002,
-//    KATANA_VALUE_PARSER_Q_EMS    = 0x100003,
-//} KatanaParserValueUnit;
 
 typedef enum {
     KatanaValueInvalid = 0,
@@ -276,10 +269,10 @@ typedef struct {
   void** data;
 
   /** Number of elements currently in the array. */
-  unsigned int length;
+  size_t length;
 
   /** Current array capacity. */
-  unsigned int capacity;
+  size_t capacity;
 
 } KatanaArray;
 
@@ -407,7 +400,7 @@ typedef struct KatanaSelector {
     struct KatanaSelector* tagHistory;
 } KatanaSelector;
     
-unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector);
+KATANA_API unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector);
 
 typedef struct {
 	// property name
@@ -511,7 +504,7 @@ typedef struct KatanaInternalOutput {
     KatanaParserMode mode;
     KatanaArray /* KatanaError */ errors;
     KatanaArray /* KatanaComment */ comments;
-    void* _arena;
+    KatanaArena* _arena;
 } KatanaOutput;
 
 /**
@@ -523,12 +516,12 @@ typedef struct KatanaInternalOutput {
  *
  *  @return The result of parsing
  */
-KatanaOutput* katana_parse(const char* str, size_t len, KatanaParserMode mode);
+KATANA_API KatanaOutput* katana_parse(const char* str, size_t len, KatanaParserMode mode);
 
 /**
  *  Convenience wrapper for NUL-terminated CSS strings.
  */
-KatanaOutput* katana_parse_string(const char* str, KatanaParserMode mode);
+KATANA_API KatanaOutput* katana_parse_string(const char* str, KatanaParserMode mode);
 
 /**
  *  Parse a complete CSS file
@@ -537,26 +530,31 @@ KatanaOutput* katana_parse_string(const char* str, KatanaParserMode mode);
  *
  *  @return The result of parsing
  */
-KatanaOutput* katana_parse_in(FILE* fp);
+KATANA_API KatanaOutput* katana_parse_in(FILE* fp);
 
 /**
  *  Free the output
  *
  *  @param output The result of parsing
  */
-void katana_destroy_output(KatanaOutput* output);
+KATANA_API void katana_destroy_output(KatanaOutput* output);
 
 /**
- *  Print the formatted CSS string
+ *  Print the formatted CSS string to stdout
  *
  *  @param output The result of parsing
  *
  *  @return The origin output
  */
-KatanaOutput* katana_dump_output(KatanaOutput* output);
+KATANA_API KatanaOutput* katana_dump_output(KatanaOutput* output);
+
+/**
+ *  Print the formatted CSS string to an arbitrary FILE stream
+ */
+KATANA_API void katana_dump_output_to_file(const KatanaOutput* output, FILE* stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* defined(__Katana__katana__) */
+#endif /* KATANA_H */

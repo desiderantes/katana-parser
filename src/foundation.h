@@ -24,8 +24,8 @@
  * Author: QFish <im@qfi.sh>
  */
 
-#ifndef __Katana__foundation__
-#define __Katana__foundation__
+#ifndef KATANA_FOUNDATION_H
+#define KATANA_FOUNDATION_H
 
 #include <stdio.h>
 #include <ctype.h>
@@ -128,10 +128,8 @@ void katana_parser_deallocate(struct KatanaInternalParser* parser, void* ptr);
 /**
  *  Chunked bump arena owned by KatanaOutput
  */
-typedef struct KatanaArena KatanaArena;
 KatanaArena* katana_arena_create(void);
-void* katana_arena_alloc(void* arena, size_t size);
-void katana_arena_free_noop(void* arena, void* ptr);
+void* katana_arena_alloc(KatanaArena* arena, size_t size);
 void katana_arena_destroy(KatanaArena* arena);
     
 #ifdef __cplusplus
@@ -139,4 +137,4 @@ void katana_arena_destroy(KatanaArena* arena);
 #endif
 
 
-#endif /* defined(__Katana__foundation__) */
+#endif /* KATANA_FOUNDATION_H */

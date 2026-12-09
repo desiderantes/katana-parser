@@ -24,8 +24,8 @@
  * Author: QFish <im@qfi.sh>
  */
 
-#ifndef __Katana__tokenizer__
-#define __Katana__tokenizer__
+#ifndef KATANA_TOKENIZER_H
+#define KATANA_TOKENIZER_H
 
 #include <stdio.h>
 #include "katana.lex.h"
@@ -42,4 +42,4 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
 }
 #endif
     
-#endif /* defined(__Katana__tokenizer__) */
+#endif /* KATANA_TOKENIZER_H */

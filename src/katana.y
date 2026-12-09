@@ -132,7 +132,6 @@ bool boolean;
 %token KATANA_CSS_SUPPORTS_OR
 %token <number> KATANA_CSS_REMS
 %token <number> KATANA_CSS_CHS
-%token <number> KATANA_CSS_QEMS
 %token <number> KATANA_CSS_EMS
 %token <number> KATANA_CSS_EXS
 %token <number> KATANA_CSS_PXS
@@ -170,8 +169,6 @@ bool boolean;
 %token KATANA_CSS_CUEFUNCTION
 %token <string> KATANA_CSS_NOTFUNCTION
 %token <string> KATANA_CSS_CALCFUNCTION
-%token KATANA_CSS_MINFUNCTION
-%token KATANA_CSS_MAXFUNCTION
 %token KATANA_CSS_HOSTFUNCTION
 %token KATANA_CSS_HOSTCONTEXTFUNCTION
 %token <string> KATANA_CSS_UNICODERANGE
@@ -1442,7 +1439,6 @@ unary_term:
   | KATANA_CSS_HERTZ { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_HZ); }
   | KATANA_CSS_KHERTZ { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_KHZ); }
   | KATANA_CSS_EMS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_EMS); }
-  | KATANA_CSS_QEMS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_PARSER_Q_EMS); }
   | KATANA_CSS_EXS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_EXS); }
   | KATANA_CSS_REMS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_REMS); /* if (parser->m_styleSheet) parser->m_styleSheet->parserSetUsesRemUnits(true); */ }
   | KATANA_CSS_CHS { $$ = katana_new_dimension_value(parser, &$1, KATANA_VALUE_CHS); }

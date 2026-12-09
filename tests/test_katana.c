@@ -383,6 +383,65 @@ static void test_comments(void)
     katana_destroy_output(out);
 }
 
+static void test_units_math_functions_and_api(void)
+{
+    /* Verify vh (previously typo'd as vm), vw, vmin, ch, fr units & numeric values */
+    const char* css =
+        "#hero.banner {\n"
+        "  height: 100vh;\n"
+        "  width: min(80vw, 1200px);\n"
+        "  padding: max(10vmin, 2ch);\n"
+        "  grid-template-columns: 1fr clamp(1rem, 2vw, 3rem);\n"
+        "}\n";
+    KatanaOutput* out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 1);
+
+    KatanaStyleRule* sr = out->stylesheet->rules.data[0];
+    /* Specificity is now populated automatically on KatanaSelector */
+    KatanaSelector* sel = sr->selectors->data[0];
+    assert(sel->specificity == 0x10100);
+    assert(sel->specificity == katana_calc_specificity_for_selector(sel));
+
+    assert(sr->declarations->length == 4);
+
+    KatanaDeclaration* d_height = sr->declarations->data[0];
+    assert(d_height->values->length == 1);
+    KatanaValue* v_vh = d_height->values->data[0];
+    assert(v_vh->unit == KATANA_VALUE_VH);
+    assert(v_vh->fValue == 100.0);
+
+    KatanaDeclaration* d_width = sr->declarations->data[1];
+    assert(d_width->values->length == 1);
+    KatanaValue* v_min = d_width->values->data[0];
+    assert(v_min->unit == KATANA_VALUE_PARSER_FUNCTION);
+    assert(strcmp(v_min->function->name, "min(") == 0);
+    KatanaValue* v_vw = v_min->function->args->data[0];
+    assert(v_vw->unit == KATANA_VALUE_VW && v_vw->fValue == 80.0);
+
+    KatanaDeclaration* d_pad = sr->declarations->data[2];
+    KatanaValue* v_max = d_pad->values->data[0];
+    assert(v_max->unit == KATANA_VALUE_PARSER_FUNCTION);
+    assert(strcmp(v_max->function->name, "max(") == 0);
+    KatanaValue* v_vmin = v_max->function->args->data[0];
+    assert(v_vmin->unit == KATANA_VALUE_VMIN && v_vmin->fValue == 10.0);
+    KatanaValue* v_ch = v_max->function->args->data[2];
+    assert(v_ch->unit == KATANA_VALUE_CHS && v_ch->fValue == 2.0);
+
+    KatanaDeclaration* d_grid = sr->declarations->data[3];
+    KatanaValue* v_fr = d_grid->values->data[0];
+    assert(v_fr->unit == KATANA_VALUE_FR && v_fr->fValue == 1.0);
+
+    /* Verify stream-based dump works cleanly without stdout */
+    FILE* fp = tmpfile();
+    assert(fp != nullptr);
+    katana_dump_output_to_file(out, fp);
+    assert(ftell(fp) > 0);
+    fclose(fp);
+
+    katana_destroy_output(out);
+}
+
 int main(void)
 {
     test_stylesheet_rules();
@@ -395,6 +454,7 @@ int main(void)
     test_unknown_at_rules_and_eof();
     test_qualified_rules_and_single_declaration();
     test_comments();
+    test_units_math_functions_and_api();
     puts("All katana tests passed.");
     return 0;
 }

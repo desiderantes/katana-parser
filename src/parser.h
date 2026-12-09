@@ -24,8 +24,8 @@
  * Author: QFish <im@qfi.sh>
  */
 
-#ifndef __Katana__parser__
-#define __Katana__parser__
+#ifndef KATANA_PARSER_H
+#define KATANA_PARSER_H
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,24 +42,11 @@ extern "C" {
     
 
 struct KatanaInternalOutput;
-struct KatanaInternalOptions;
-
-typedef void* (*KatanaAllocatorFunction)(void* userdata, size_t size);
-
-typedef void (*KatanaDeallocatorFunction)(void* userdata, void* ptr);
-
-typedef struct KatanaInternalOptions {
-    KatanaAllocatorFunction allocator;
-    KatanaDeallocatorFunction deallocator;
-    void* userdata;
-} KatanaOptions;
-
-extern const KatanaOptions kKatanaDefaultOptions;
 
 typedef struct KatanaInternalParser {
-    // Settings for this parse run.
-    const struct KatanaInternalOptions* options;
-    
+    // Chunked bump arena owned by output.
+    KatanaArena* arena;
+
     // Output for the parse.
     struct KatanaInternalOutput* output;
     
@@ -255,4 +242,4 @@ void katana_print_value_list(KatanaParser* parser, KatanaArray* values);
 }
 #endif
 
-#endif /* defined(__Katana__parser__) */
+#endif /* KATANA_PARSER_H */

@@ -154,7 +154,7 @@ const char* katana_string_to_characters_with_prefix_char(struct KatanaInternalPa
 void katana_array_init(struct KatanaInternalParser* parser,
                        size_t initial_capacity, KatanaArray* array) {
     array->length = 0;
-    array->capacity = (unsigned int)initial_capacity;
+    array->capacity = initial_capacity;
     if (initial_capacity > 0) {
         array->data = katana_parser_allocate(parser, sizeof(void*) * initial_capacity);
     } else {
@@ -249,11 +249,12 @@ void* katana_array_remove_at(struct KatanaInternalParser* parser,
  *  An alloc / free method
  */
 void* katana_parser_allocate(struct KatanaInternalParser* parser, size_t size) {
-    return parser->options->allocator(parser->options->userdata, size);
+    return katana_arena_alloc(parser->arena, size);
 }
 
 void katana_parser_deallocate(struct KatanaInternalParser* parser, void* ptr) {
-    parser->options->deallocator(parser->options->userdata, ptr);
+    (void)parser;
+    (void)ptr;
 }
 
 /**
@@ -277,8 +278,7 @@ KatanaArena* katana_arena_create(void) {
     return arena;
 }
 
-void* katana_arena_alloc(void* userdata, size_t size) {
-    KatanaArena* arena = (KatanaArena*)userdata;
+void* katana_arena_alloc(KatanaArena* arena, size_t size) {
     const size_t align = alignof(max_align_t);
     size_t aligned = (size + (align - 1)) & ~(align - 1);
     if (aligned == 0) {
@@ -302,11 +302,6 @@ void* katana_arena_alloc(void* userdata, size_t size) {
     void* ptr = chunk->data + chunk->used;
     chunk->used += aligned;
     return ptr;
-}
-
-void katana_arena_free_noop(void* userdata, void* ptr) {
-    (void)userdata;
-    (void)ptr;
 }
 
 void katana_arena_destroy(KatanaArena* arena) {

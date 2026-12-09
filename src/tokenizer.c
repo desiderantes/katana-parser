@@ -96,8 +96,6 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
         case KATANA_CSS_CUEFUNCTION:
         case KATANA_CSS_NOTFUNCTION:
         case KATANA_CSS_CALCFUNCTION:
-        case KATANA_CSS_MINFUNCTION:
-        case KATANA_CSS_MAXFUNCTION:
         case KATANA_CSS_HOSTFUNCTION:
         case KATANA_CSS_HOSTCONTEXTFUNCTION:
         case KATANA_CSS_UNICODERANGE:
@@ -127,30 +125,41 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
         case KATANA_INTERNAL_SUPPORTS_CONDITION_SYM:
         case KATANA_CSS_KEYFRAMES_SYM:
             break;
-        case KATANA_CSS_QEMS:
-            length--;
         case KATANA_CSS_GRADS:
         case KATANA_CSS_TURNS:
+        case KATANA_CSS_VMIN:
+        case KATANA_CSS_VMAX:
+        case KATANA_CSS_DPPX:
+        case KATANA_CSS_DPCM:
             length--;
+            /* fallthrough */
         case KATANA_CSS_DEGS:
         case KATANA_CSS_RADS:
         case KATANA_CSS_KHERTZ:
         case KATANA_CSS_REMS:
+        case KATANA_CSS_DPI:
             length--;
+            /* fallthrough */
         case KATANA_CSS_MSECS:
         case KATANA_CSS_HERTZ:
         case KATANA_CSS_EMS:
         case KATANA_CSS_EXS:
+        case KATANA_CSS_CHS:
         case KATANA_CSS_PXS:
         case KATANA_CSS_CMS:
         case KATANA_CSS_MMS:
         case KATANA_CSS_INS:
         case KATANA_CSS_PTS:
         case KATANA_CSS_PCS:
+        case KATANA_CSS_VW:
+        case KATANA_CSS_VH:
+        case KATANA_CSS_FR:
             length--;
+            /* fallthrough */
         case KATANA_CSS_SECS:
         case KATANA_CSS_PERCENTAGE:
             length--;
+            /* fallthrough */
         case KATANA_CSS_FLOATTOKEN:
             lval->number.val = katana_characters_to_double(text, length, NULL);
             lval->number.raw.data = text;
@@ -262,7 +271,7 @@ static char * katana_token_table[] = {
     "KATANA_CSS_MEDIA_NOT", "KATANA_CSS_MEDIA_ONLY", "KATANA_CSS_MEDIA_AND",
     "KATANA_CSS_MEDIA_OR", "KATANA_CSS_SUPPORTS_NOT",
     "KATANA_CSS_SUPPORTS_AND", "KATANA_CSS_SUPPORTS_OR", "KATANA_CSS_REMS",
-    "KATANA_CSS_CHS", "KATANA_CSS_QEMS", "KATANA_CSS_EMS", "KATANA_CSS_EXS",
+    "KATANA_CSS_CHS", "KATANA_CSS_EMS", "KATANA_CSS_EXS",
     "KATANA_CSS_PXS", "KATANA_CSS_CMS", "KATANA_CSS_MMS", "KATANA_CSS_INS",
     "KATANA_CSS_PTS", "KATANA_CSS_PCS", "KATANA_CSS_DEGS", "KATANA_CSS_RADS",
     "KATANA_CSS_GRADS", "KATANA_CSS_TURNS", "KATANA_CSS_MSECS",
@@ -274,8 +283,8 @@ static char * katana_token_table[] = {
     "KATANA_CSS_FUNCTION", "KATANA_CSS_ANYFUNCTION",
     "KATANA_CSS_ISFUNCTION", "KATANA_CSS_WHEREFUNCTION",
     "KATANA_CSS_CUEFUNCTION", "KATANA_CSS_NOTFUNCTION",
-    "KATANA_CSS_CALCFUNCTION", "KATANA_CSS_MINFUNCTION",
-    "KATANA_CSS_MAXFUNCTION", "KATANA_CSS_HOSTFUNCTION",
+    "KATANA_CSS_CALCFUNCTION",
+    "KATANA_CSS_HOSTFUNCTION",
     "KATANA_CSS_HOSTCONTEXTFUNCTION", "KATANA_CSS_UNICODERANGE" };
 
 static char * katana_token_string(int tok)

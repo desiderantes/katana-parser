@@ -133,7 +133,6 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 
 {num}rem                        {KATANA_TOKEN(KATANA_CSS_REMS)}
 {num}ch                         {KATANA_TOKEN(KATANA_CSS_CHS)}
-{num}__qem                      {KATANA_TOKEN(KATANA_CSS_QEMS)}
 {num}em                         {KATANA_TOKEN(KATANA_CSS_EMS)}
 {num}ex                         {KATANA_TOKEN(KATANA_CSS_EXS)}
 {num}px                         {KATANA_TOKEN(KATANA_CSS_PXS)}
@@ -151,7 +150,7 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 {num}Hz                         {KATANA_TOKEN(KATANA_CSS_HERTZ)}
 {num}kHz                        {KATANA_TOKEN(KATANA_CSS_KHERTZ)}
 {num}vw                         {KATANA_TOKEN(KATANA_CSS_VW)}
-{num}vm                         {KATANA_TOKEN(KATANA_CSS_VH)}
+{num}vh                         {KATANA_TOKEN(KATANA_CSS_VH)}
 {num}vmin                       {KATANA_TOKEN(KATANA_CSS_VMIN)}
 {num}vmax                       {KATANA_TOKEN(KATANA_CSS_VMAX)}
 {num}dppx                       {KATANA_TOKEN(KATANA_CSS_DPPX)}
@@ -173,8 +172,6 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 "not("                          {KATANA_TOKEN(KATANA_CSS_NOTFUNCTION)}
 "calc("                         |
 "-webkit-calc("                 {KATANA_TOKEN(KATANA_CSS_CALCFUNCTION)}
-"min("                          {KATANA_TOKEN(KATANA_CSS_MINFUNCTION)}
-"max("                          {KATANA_TOKEN(KATANA_CSS_MAXFUNCTION)}
 "host("                         {KATANA_TOKEN(KATANA_CSS_HOSTFUNCTION)}
 "host-context("                 {KATANA_TOKEN(KATANA_CSS_HOSTCONTEXTFUNCTION)}
 {ident}"("                      {KATANA_TOKEN(KATANA_CSS_FUNCTION)}

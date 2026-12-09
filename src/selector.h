@@ -24,8 +24,8 @@
  * Author: QFish <im@qfi.sh>
  */
 
-#ifndef __Katana__selector__
-#define __Katana__selector__
+#ifndef KATANA_SELECTOR_H
+#define KATANA_SELECTOR_H
 
 #include <stdio.h>
 #include "katana.h"
@@ -55,4 +55,4 @@ bool katana_selector_is_insertion_point_crossing(KatanaSelector* selector);
 }
 #endif
 
-#endif /* defined(__Katana__selector__) */
+#endif /* KATANA_SELECTOR_H */

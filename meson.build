@@ -63,6 +63,7 @@ libkatana = library(
   katana_sources,
   include_directories: inc,
   c_args: katana_c_args,
+  gnu_symbol_visibility: 'hidden',
   version: '1.0.0',
   soversion: '1',
   install: not is_subproj,
