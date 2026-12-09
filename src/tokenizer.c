@@ -32,16 +32,18 @@
 #include "parser.h"
 #include "foundation.h"
 
-#undef	assert
+#undef assert
 #define assert(x)
 
-static inline double katana_characters_to_double(const char* data, size_t length, bool* ok);
-static inline bool katana_is_html_space(char c);
-static inline char* katana_normalize_text(yy_size_t* length, char *origin_text, yy_size_t origin_length, int tok);
+static inline double katana_characters_to_double (const char *data, size_t length, bool *ok);
+
+static inline bool katana_is_html_space (char c);
+
+static inline char *katana_normalize_text (yy_size_t *length, char *origin_text, yy_size_t origin_length, int tok);
 
 #ifdef KATANA_FELX_DEBUG
 #if KATANA_FELX_DEBUG
-static char * katana_token_string(int tok);
+static char *katana_token_string (int tok);
 #endif // #if KATANA_FELX_DEBUG
 #endif // #ifdef KATANA_FELX_DEBUG
 
@@ -54,17 +56,16 @@ static char * katana_token_string(int tok);
  *
  *  @return the type of token
  */
-int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, KatanaParser* parser, int tok)
-{
-    char* origin_text = katanaget_text(scanner);
-    
+int katana_tokenize (KATANASTYPE *lval, KATANALTYPE *loc, yyscan_t scanner, KatanaParser *parser, int tok) {
+    char *origin_text = katanaget_text(scanner);
+
     yy_size_t len = 0;
-    
-    char* text = katana_normalize_text(&len, origin_text, katanaget_leng(scanner), tok);
-    
+
+    char *text = katana_normalize_text(&len, origin_text, katanaget_leng(scanner), tok);
+
 #ifdef KATANA_FELX_DEBUG
 #if KATANA_FELX_DEBUG
-    if ( tok == KATANA_CSS_WHITESPACE ) {
+    if (tok == KATANA_CSS_WHITESPACE) {
         katana_parser_log(parser, "【%30s】=>【%30s】: %s", "", "", katana_token_string(tok));
     } else {
         katana_parser_log(parser, "【%30s】=>【%30s】: %s", origin_text, text, katana_token_string(tok));
@@ -72,7 +73,7 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
 #endif // #if KATANA_FELX_DEBUG
 #endif // #ifdef KATANA_FELX_DEBUG
     yy_size_t length = len;
-    switch ( tok ) {
+    switch (tok) {
         case KATANA_CSS_INCLUDES:
         case KATANA_CSS_DASHMATCH:
         case KATANA_CSS_BEGINSWITH:
@@ -82,10 +83,10 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
         case KATANA_CSS_STRING:
         case KATANA_CSS_IDENT:
         case KATANA_CSS_NTH:
-            
+
         case KATANA_CSS_HEX:
         case KATANA_CSS_IDSEL:
-            
+
         case KATANA_CSS_DIMEN:
         case KATANA_CSS_INVALIDDIMEN:
         case KATANA_CSS_URI:
@@ -99,13 +100,12 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
         case KATANA_CSS_HOSTFUNCTION:
         case KATANA_CSS_HOSTCONTEXTFUNCTION:
         case KATANA_CSS_UNICODERANGE:
-        case KATANA_CSS_ATKEYWORD:
-        {
+        case KATANA_CSS_ATKEYWORD: {
             lval->string.data = text;
             lval->string.length = length;
         }
-            break;
-            
+        break;
+
         case KATANA_CSS_IMPORT_SYM:
         case KATANA_CSS_PAGE_SYM:
         case KATANA_CSS_MEDIA_SYM:
@@ -113,7 +113,7 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
         case KATANA_CSS_FONT_FACE_SYM:
         case KATANA_CSS_CHARSET_SYM:
         case KATANA_CSS_NAMESPACE_SYM:
-//        case KATANA_CSS_VIEWPORT_RULE_SYM:
+        //        case KATANA_CSS_VIEWPORT_RULE_SYM:
         case KATANA_INTERNAL_DECLS_SYM:
         case KATANA_INTERNAL_DECL_SYM:
         case KATANA_INTERNAL_MEDIALIST_SYM:
@@ -166,7 +166,7 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
             lval->number.raw.length = len;
             break;
         case KATANA_CSS_INTEGER:
-            lval->number.val = (int)katana_characters_to_double(text, length, nullptr);
+            lval->number.val = (int) katana_characters_to_double(text, length, nullptr);
             lval->number.raw.data = text;
             lval->number.raw.length = len;
 
@@ -174,7 +174,7 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
         default:
             break;
     }
-    
+
     return tok;
 }
 
@@ -188,11 +188,10 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
  *
  *  @return normalized text
  */
-static inline char* katana_normalize_text(yy_size_t* length, char *origin_text, yy_size_t origin_length, int tok)
-{
-    char * start = origin_text;
+static inline char *katana_normalize_text (yy_size_t *length, char *origin_text, yy_size_t origin_length, int tok) {
+    char *start = origin_text;
     yy_size_t l = origin_length;
-    switch ( tok ) {
+    switch (tok) {
         case KATANA_CSS_STRING:
             l--;
             [[fallthrough]];
@@ -223,13 +222,12 @@ static inline char* katana_normalize_text(yy_size_t* length, char *origin_text, 
         default:
             break;
     }
-    
+
     *length = l;
     return start;
 }
 
-double katana_characters_to_double(const char* data, size_t length, bool* ok)
-{
+double katana_characters_to_double (const char *data, size_t length, bool *ok) {
     if (!length) {
         if (ok)
             *ok = false;
@@ -237,11 +235,11 @@ double katana_characters_to_double(const char* data, size_t length, bool* ok)
     }
 
     char stack_buf[64];
-    char* bytes = (length < sizeof(stack_buf)) ? stack_buf : malloc(length + 1);
+    char *bytes = (length < sizeof(stack_buf)) ? stack_buf : malloc(length + 1);
     for (size_t i = 0; i < length; ++i)
-        bytes[i] = ((unsigned char)data[i] < 0x7F) ? data[i] : '?';
+        bytes[i] = ((unsigned char) data[i] < 0x7F) ? data[i] : '?';
     bytes[length] = '\0';
-    char* end;
+    char *end;
     double val = strtod(bytes, &end);
     if (ok)
         *ok = (end == nullptr || *end == '\0');
@@ -252,7 +250,7 @@ double katana_characters_to_double(const char* data, size_t length, bool* ok)
 
 #ifdef KATANA_FELX_DEBUG
 #if KATANA_FELX_DEBUG
-static char * katana_token_table[] = {
+static char *katana_token_table[] = {
     "TOKEN_EOF", "LOWEST_PREC", "UNIMPORTANT_TOK",
     "KATANA_CSS_SGML_CD", "KATANA_CSS_WHITESPACE", "KATANA_CSS_INCLUDES",
     "KATANA_CSS_DASHMATCH", "KATANA_CSS_BEGINSWITH", "KATANA_CSS_ENDSWITH",
@@ -285,22 +283,17 @@ static char * katana_token_table[] = {
     "KATANA_CSS_CUEFUNCTION", "KATANA_CSS_NOTFUNCTION",
     "KATANA_CSS_CALCFUNCTION",
     "KATANA_CSS_HOSTFUNCTION",
-    "KATANA_CSS_HOSTCONTEXTFUNCTION", "KATANA_CSS_UNICODERANGE" };
+    "KATANA_CSS_HOSTCONTEXTFUNCTION", "KATANA_CSS_UNICODERANGE"
+};
 
-static char * katana_token_string(int tok)
-{
-    if (tok > 257)
-    {
-        return katana_token_table[tok-257];
-    }
-    else if ( 0 == tok )
-    {
+static char *katana_token_string (int tok) {
+    if (tok > 257) {
+        return katana_token_table[tok - 257];
+    } else if (0 == tok) {
         return katana_token_table[0];
-    }
-    else
-    {
-        char* unicode = malloc(2);
-        unicode[0] = (char)tok;
+    } else {
+        char *unicode = malloc(2);
+        unicode[0] = (char) tok;
         unicode[1] = '\0';
         return unicode;
     }
@@ -308,8 +301,7 @@ static char * katana_token_string(int tok)
 #endif // #if KATANA_FELX_DEBUG
 #endif // #ifdef KATANA_FELX_DEBUG
 
-inline bool katana_is_html_space(char c)
-{
+inline bool katana_is_html_space (char c) {
     return c <= ' ' && (c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == '\f');
 }
 

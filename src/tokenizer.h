@@ -36,10 +36,10 @@
 extern "C" {
 #endif
 
-int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, KatanaParser* parser, int tok);
+int katana_tokenize (KATANASTYPE *lval, KATANALTYPE *loc, yyscan_t scanner, KatanaParser *parser, int tok);
 
 #ifdef __cplusplus
 }
 #endif
-    
+
 #endif /* KATANA_TOKENIZER_H */

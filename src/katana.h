@@ -72,32 +72,32 @@ typedef enum : uint8_t {
 
 typedef enum : uint8_t {
     KatanaSelectorMatchUnknown = 0,
-    KatanaSelectorMatchTag,                 // Example: div
-    KatanaSelectorMatchId,                  // Example: #id
-    KatanaSelectorMatchClass,               // example: .class
-    KatanaSelectorMatchPseudoClass,         // Example:  :nth-child(2)
-    KatanaSelectorMatchPseudoElement,       // Example: ::first-line
-    KatanaSelectorMatchPagePseudoClass,     // ??
-    KatanaSelectorMatchAttributeExact,      // Example: E[foo="bar"]
-    KatanaSelectorMatchAttributeSet,        // Example: E[foo]
-    KatanaSelectorMatchAttributeList,       // Example: E[foo~="bar"]
-    KatanaSelectorMatchAttributeHyphen,     // Example: E[foo|="bar"]
-    KatanaSelectorMatchAttributeContain,    // css3: E[foo*="bar"]
-    KatanaSelectorMatchAttributeBegin,      // css3: E[foo^="bar"]
-    KatanaSelectorMatchAttributeEnd,        // css3: E[foo$="bar"]
+    KatanaSelectorMatchTag, // Example: div
+    KatanaSelectorMatchId, // Example: #id
+    KatanaSelectorMatchClass, // example: .class
+    KatanaSelectorMatchPseudoClass, // Example:  :nth-child(2)
+    KatanaSelectorMatchPseudoElement, // Example: ::first-line
+    KatanaSelectorMatchPagePseudoClass, // ??
+    KatanaSelectorMatchAttributeExact, // Example: E[foo="bar"]
+    KatanaSelectorMatchAttributeSet, // Example: E[foo]
+    KatanaSelectorMatchAttributeList, // Example: E[foo~="bar"]
+    KatanaSelectorMatchAttributeHyphen, // Example: E[foo|="bar"]
+    KatanaSelectorMatchAttributeContain, // css3: E[foo*="bar"]
+    KatanaSelectorMatchAttributeBegin, // css3: E[foo^="bar"]
+    KatanaSelectorMatchAttributeEnd, // css3: E[foo$="bar"]
     KatanaSelectorMatchFirstAttribute = KatanaSelectorMatchAttributeExact,
 } KatanaSelectorMatch;
 
 typedef enum : uint8_t {
-    KatanaSelectorRelationSubSelector,      // "No space" combinator
-    KatanaSelectorRelationDescendant,       // "Space" combinator
-    KatanaSelectorRelationChild,            // > combinator
-    KatanaSelectorRelationDirectAdjacent,   // + combinator
+    KatanaSelectorRelationSubSelector, // "No space" combinator
+    KatanaSelectorRelationDescendant, // "Space" combinator
+    KatanaSelectorRelationChild, // > combinator
+    KatanaSelectorRelationDirectAdjacent, // + combinator
     KatanaSelectorRelationIndirectAdjacent, // ~ combinator
-    KatanaSelectorRelationShadowPseudo,     // Special case of shadow DOM pseudo elements / shadow pseudo element
-    KatanaSelectorRelationShadowDeep        // /shadow-deep/ combinator
+    KatanaSelectorRelationShadowPseudo, // Special case of shadow DOM pseudo elements / shadow pseudo element
+    KatanaSelectorRelationShadowDeep // /shadow-deep/ combinator
 } KatanaSelectorRelation;
-    
+
 typedef enum : uint8_t {
     KatanaPseudoNotParsed,
     KatanaPseudoUnknown,
@@ -257,44 +257,43 @@ typedef enum : uint8_t {
 typedef enum : uint8_t { KatanaParseError } KatanaErrorType;
 
 typedef struct {
-    const char* local; // tag local name
-    const char* prefix; // namesapce identifier
-    const char* uri; // namesapce uri
+    const char *local; // tag local name
+    const char *prefix; // namesapce identifier
+    const char *uri; // namesapce uri
 } KatanaQualifiedName;
 
 typedef struct {
-  /** Data elements. This points to a dynamically-allocated array of capacity
+    /** Data elements. This points to a dynamically-allocated array of capacity
    * elements, each a void* to the element itself, remember free each element.
    */
-  void** data;
+    void **data;
 
-  /** Number of elements currently in the array. */
-  size_t length;
+    /** Number of elements currently in the array. */
+    size_t length;
 
-  /** Current array capacity. */
-  size_t capacity;
-
+    /** Current array capacity. */
+    size_t capacity;
 } KatanaArray;
 
 typedef struct {
-    const char* encoding;
+    const char *encoding;
     KatanaArray /* KatanaRule */ rules;
     KatanaArray /* KatanaImportRule */ imports;
 } KatanaStylesheet;
 
 typedef struct {
-    const char* name;
+    const char *name;
     KatanaRuleType type;
 } KatanaRule;
-    
+
 typedef struct {
     KatanaRule base;
-    KatanaArray* /* KatanaSelector */ selectors;
-    KatanaArray* /* KatanaDeclaration */ declarations;
+    KatanaArray * /* KatanaSelector */ selectors;
+    KatanaArray * /* KatanaDeclaration */ declarations;
 } KatanaStyleRule;
 
 typedef struct {
-    const char* text;
+    const char *text;
     int first_line;
     int first_column;
     int last_line;
@@ -306,7 +305,7 @@ typedef struct {
  */
 typedef struct {
     KatanaRule base;
-    KatanaArray* /* KatanaDeclaration */ declarations;
+    KatanaArray * /* KatanaDeclaration */ declarations;
 } KatanaFontFaceRule;
 
 /**
@@ -317,11 +316,11 @@ typedef struct {
     /**
      * The part following `@import `
      */
-    const char* href;
+    const char *href;
     /**
      * The media list belonging to this import rule
      */
-    KatanaArray* /* KatanaMediaQuery* */ medias;
+    KatanaArray * /* KatanaMediaQuery* */ medias;
 } KatanaImportRule;
 
 /**
@@ -333,13 +332,13 @@ typedef struct {
     /**
      * The vendor prefix in `@keyframes`, or `undefined` if there is none.
      */
-    const char* name;
-    KatanaArray* /* KatanaKeyframe */ keyframes;
+    const char *name;
+    KatanaArray * /* KatanaKeyframe */ keyframes;
 } KatanaKeyframesRule;
-    
+
 typedef struct {
-    KatanaArray* /* KatanaValue: `percentage`, `from`, `to` */ selectors;
-    KatanaArray* /* KatanaDeclaration */ declarations;
+    KatanaArray * /* KatanaValue: `percentage`, `from`, `to` */ selectors;
+    KatanaArray * /* KatanaDeclaration */ declarations;
 } KatanaKeyframe;
 
 /**
@@ -350,12 +349,12 @@ typedef struct {
     /**
      * The part following `@media `
      */
-    KatanaArray* medias;
+    KatanaArray *medias;
     /**
      * An `Array` of nodes with the types `rule`, `comment` and any of the
      at-rule types.
      */
-    KatanaArray* /* KatanaRule */ rules;
+    KatanaArray * /* KatanaRule */ rules;
 } KatanaMediaRule;
 
 /**
@@ -365,29 +364,32 @@ typedef struct {
 
 typedef struct {
     KatanaMediaQueryRestrictor restrictor;
-    const char* type;
-    KatanaArray* expressions;
+    const char *type;
+    KatanaArray *expressions;
     bool ignored;
 } KatanaMediaQuery;
 
 typedef struct {
-    const char* feature;
-    KatanaArray* values;
-    const char* raw;
+    const char *feature;
+    KatanaArray *values;
+    const char *raw;
 } KatanaMediaQueryExp;
 
 typedef struct {
-    const char* value;
+    const char *value;
+
     union {
         struct {
             int a; // Used for :nth-*
             int b; // Used for :nth-*
         } nth;
+
         KatanaAttributeMatchType attributeMatchType; // used for attribute selector (with value)
     } bits;
-    KatanaQualifiedName* attribute;
-    const char* argument; // Used for :contains, :lang, :nth-*
-    KatanaArray* selectors; // Used for :any and :not
+
+    KatanaQualifiedName *attribute;
+    const char *argument; // Used for :contains, :lang, :nth-*
+    KatanaArray *selectors; // Used for :any and :not
 } KatanaSelectorRareData;
 
 typedef struct KatanaSelector {
@@ -395,44 +397,47 @@ typedef struct KatanaSelector {
     KatanaSelectorMatch match;
     KatanaPseudoType pseudo;
     KatanaSelectorRelation relation;
-    KatanaQualifiedName* tag;
-    KatanaSelectorRareData* data;
-    struct KatanaSelector* tagHistory;
+    KatanaQualifiedName *tag;
+    KatanaSelectorRareData *data;
+    struct KatanaSelector *tagHistory;
 } KatanaSelector;
-    
-[[nodiscard]] KATANA_API unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector);
+
+[[nodiscard]] KATANA_API
+unsigned katana_calc_specificity_for_selector (const KatanaSelector *selector);
 
 typedef struct {
-	// property name
-    const char* property;
-	
-	// property value
-    KatanaArray* /* KatanaValue */ values;
+    // property name
+    const char *property;
 
-	// is this property marked important
+    // property value
+    KatanaArray * /* KatanaValue */ values;
+
+    // is this property marked important
     bool important;
 
-	// origin css text of the property
-    const char* raw;
+    // origin css text of the property
+    const char *raw;
 } KatanaDeclaration;
 
 typedef struct {
-    const char* name;
-    KatanaArray* args;
+    const char *name;
+    KatanaArray *args;
 } KatanaValueFunction;
 
 typedef struct KatanaValue {
     KatanaValueID id;
     bool isInt;
+
     union {
         int iValue;
         double fValue;
-        const char* string;
-        KatanaValueFunction* function;
-        KatanaArray* list;
+        const char *string;
+        KatanaValueFunction *function;
+        KatanaArray *list;
     };
+
     KatanaValueUnit unit;
-    const char* raw;
+    const char *raw;
 } KatanaValue;
 
 /**
@@ -443,9 +448,9 @@ typedef struct {
     /**
      * The encoding information
      */
-    const char* encoding;
+    const char *encoding;
 } KatanaCharsetRule;
-    
+
 typedef struct {
     KatanaErrorType type;
     int first_line;
@@ -464,47 +469,49 @@ typedef struct {
  * Parser mode
  */
 typedef enum KatanaParserMode : uint8_t {
-	// Normal CSS content used in External CSS files or Internal CSS, may include more than 1 css rules.
+    // Normal CSS content used in External CSS files or Internal CSS, may include more than 1 css rules.
     KatanaParserModeStylesheet,
 
-	// Single CSS rule like "@import", "selector{...}"
+    // Single CSS rule like "@import", "selector{...}"
     KatanaParserModeRule,
 
     KatanaParserModeKeyframeRule,
     KatanaParserModeKeyframeKeyList,
     KatanaParserModeMediaList,
 
-	// CSS property value like "1px", "1em", "#eee"
+    // CSS property value like "1px", "1em", "#eee"
     KatanaParserModeValue,
 
-	// CSS selector like ".pages.active"
+    // CSS selector like ".pages.active"
     KatanaParserModeSelector,
 
-	// Inline stylesheet like "width: 20px; height: 20px;"
+    // Inline stylesheet like "width: 20px; height: 20px;"
     KatanaParserModeDeclarationList,
 
-	// Single CSS declaration like "color: red !important"
+    // Single CSS declaration like "color: red !important"
     KatanaParserModeDeclaration,
 } KatanaParserMode;
-    
+
 typedef struct KatanaInternalOutput {
     // Complete CSS string
-    KatanaStylesheet* stylesheet;
+    KatanaStylesheet *stylesheet;
+
     union {
         // fragmental CSS string
-        KatanaRule* rule;
-        KatanaKeyframe* keyframe;
-        KatanaArray* keyframe_keys;
-        KatanaArray* values;
-        KatanaArray* medias;
-        KatanaArray* /* KatanaDeclaration */ declarations;
-        KatanaDeclaration* declaration;
-        KatanaArray* selectors;
+        KatanaRule *rule;
+        KatanaKeyframe *keyframe;
+        KatanaArray *keyframe_keys;
+        KatanaArray *values;
+        KatanaArray *medias;
+        KatanaArray * /* KatanaDeclaration */ declarations;
+        KatanaDeclaration *declaration;
+        KatanaArray *selectors;
     };
+
     KatanaParserMode mode;
     KatanaArray /* KatanaError */ errors;
     KatanaArray /* KatanaComment */ comments;
-    KatanaArena* _arena;
+    KatanaArena *_arena;
 } KatanaOutput;
 
 /**
@@ -516,12 +523,14 @@ typedef struct KatanaInternalOutput {
  *
  *  @return The result of parsing
  */
-[[nodiscard]] KATANA_API KatanaOutput* katana_parse(const char* str, size_t len, KatanaParserMode mode);
+[[nodiscard]] KATANA_API
+KatanaOutput *katana_parse (const char *str, size_t len, KatanaParserMode mode);
 
 /**
  *  Convenience wrapper for NUL-terminated CSS strings.
  */
-[[nodiscard]] KATANA_API KatanaOutput* katana_parse_string(const char* str, KatanaParserMode mode);
+[[nodiscard]] KATANA_API
+KatanaOutput *katana_parse_string (const char *str, KatanaParserMode mode);
 
 /**
  *  Parse a complete CSS file
@@ -530,14 +539,16 @@ typedef struct KatanaInternalOutput {
  *
  *  @return The result of parsing
  */
-[[nodiscard]] KATANA_API KatanaOutput* katana_parse_in(FILE* fp);
+[[nodiscard]] KATANA_API
+KatanaOutput *katana_parse_in(FILE * fp);
 
 /**
  *  Free the output
  *
  *  @param output The result of parsing
  */
-KATANA_API void katana_destroy_output(KatanaOutput* output);
+KATANA_API
+void katana_destroy_output (KatanaOutput *output);
 
 /**
  *  Print the formatted CSS string to stdout
@@ -546,12 +557,14 @@ KATANA_API void katana_destroy_output(KatanaOutput* output);
  *
  *  @return The origin output
  */
-KATANA_API KatanaOutput* katana_dump_output(KatanaOutput* output);
+KATANA_API
+KatanaOutput *katana_dump_output (KatanaOutput *output);
 
 /**
  *  Print the formatted CSS string to an arbitrary FILE stream
  */
-KATANA_API void katana_dump_output_to_file(const KatanaOutput* output, FILE* stream);
+KATANA_API
+void katana_dump_output_to_file (const KatanaOutput *output, FILE *stream);
 
 #ifdef __cplusplus
 }

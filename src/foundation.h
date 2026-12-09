@@ -35,7 +35,7 @@ extern "C" {
 #endif
 
 #include "katana.h"
-    
+
 struct KatanaInternalParser;
 
 /**
@@ -51,33 +51,38 @@ typedef struct {
  *  String
  */
 typedef struct {
-    char* data;
+    char *data;
     size_t length;
     size_t capacity;
 } KatanaParserString;
 
 extern const KatanaParserString kKatanaAsteriskString;
 
-void katana_string_to_lowercase(struct KatanaInternalParser* parser, KatanaParserString* string);
+void katana_string_to_lowercase (struct KatanaInternalParser *parser, KatanaParserString *string);
 
 // Initializes a new KatanaParserString.
-void katana_string_init(struct KatanaInternalParser* parser, KatanaParserString* output);
+void katana_string_init (struct KatanaInternalParser *parser, KatanaParserString *output);
 
 // Appends some characters onto the end of the KatanaParserString.
-void katana_string_append_characters(struct KatanaInternalParser* parser, const char* str, KatanaParserString* output);
+void katana_string_append_characters (struct KatanaInternalParser *parser, const char *str, KatanaParserString *output);
 
 // Prepends some characters at the start of the KatanaParserString.
-void katana_string_prepend_characters(struct KatanaInternalParser* parser, const char* str, KatanaParserString* output);
+void katana_string_prepend_characters (struct KatanaInternalParser *parser, const char *str,
+                                       KatanaParserString *output);
 
 // Transforms a KatanaParserString to characters.
-const char* katana_string_to_characters(struct KatanaInternalParser * parser, const KatanaParserString* str);
+const char *katana_string_to_characters (struct KatanaInternalParser *parser, const KatanaParserString *str);
+
 // Transforms a KatanaParserString to characters with a char prepended at the start of the KatanaParserString.
-const char* katana_string_to_characters_with_prefix_char(struct KatanaInternalParser * parser, const KatanaParserString* str, const char prefix);
-    
+const char *katana_string_to_characters_with_prefix_char (struct KatanaInternalParser *parser,
+                                                          const KatanaParserString *str, const char prefix);
+
 // Appends a string onto the end of the KatanaParserString.
-void katana_string_append_string(struct KatanaInternalParser* parser, KatanaParserString* str, KatanaParserString* output);
+void katana_string_append_string (struct KatanaInternalParser *parser, KatanaParserString *str,
+                                  KatanaParserString *output);
+
 // Returns a bool value that indicates whether a given string matches the beginning characters of the receiver.
-bool katana_string_has_prefix(const char* str, const char* prefix);
+bool katana_string_has_prefix (const char *str, const char *prefix);
 
 /**
  *  Number
@@ -88,50 +93,53 @@ typedef struct {
 } KatanaParserNumber;
 
 /**
- *  Array 
+ *  Array
  */
 // Initializes a new KatanaArray with the specified initial capacity.
-void katana_array_init(struct KatanaInternalParser* parser, size_t initial_capacity,
-                       KatanaArray* array);
+void katana_array_init (struct KatanaInternalParser *parser, size_t initial_capacity,
+                        KatanaArray *array);
 
 // Frees the memory used by an KatanaArray.  Does not free the contained
 // pointers, but you should free the pointers if necessary.
-void katana_array_destroy(struct KatanaInternalParser* parser, KatanaArray* array);
+void katana_array_destroy (struct KatanaInternalParser *parser, KatanaArray *array);
 
 // Adds a new element to an KatanaArray.
-void katana_array_add(struct KatanaInternalParser* parser, void* element, KatanaArray* array);
+void katana_array_add (struct KatanaInternalParser *parser, void *element, KatanaArray *array);
 
 // Removes and returns the element most recently added to the KatanaArray.
 // Ownership is transferred to caller.  Capacity is unchanged.  If the array is
 // empty, NULL is returned.
-void* katana_array_pop(struct KatanaInternalParser* parser, KatanaArray* array);
+void *katana_array_pop (struct KatanaInternalParser *parser, KatanaArray *array);
 
 // Inserts an element at a specific index.  This is potentially O(N) time, but
 // is necessary for some of the spec's behavior.
-void katana_array_insert_at(struct KatanaInternalParser* parser, void* element, int index,
-                            KatanaArray* array);
+void katana_array_insert_at (struct KatanaInternalParser *parser, void *element, int index,
+                             KatanaArray *array);
 
 // Removes an element from the array, or does nothing if the element is not in
 // the array.
-void katana_array_remove(struct KatanaInternalParser* parser, void* element, KatanaArray* array);
+void katana_array_remove (struct KatanaInternalParser *parser, void *element, KatanaArray *array);
 
 // Removes and returns an element at a specific index.  Note that this is
 // potentially O(N) time and should be used sparingly.
-void* katana_array_remove_at(struct KatanaInternalParser* parser, int index, KatanaArray* array);
+void *katana_array_remove_at (struct KatanaInternalParser *parser, int index, KatanaArray *array);
 
 /**
  *  An alloc / free method wrapper
  */
-void* katana_parser_allocate(struct KatanaInternalParser* parser, size_t size);
-void katana_parser_deallocate(struct KatanaInternalParser* parser, void* ptr);
+void *katana_parser_allocate (struct KatanaInternalParser *parser, size_t size);
+
+void katana_parser_deallocate (struct KatanaInternalParser *parser, void *ptr);
 
 /**
  *  Chunked bump arena owned by KatanaOutput
  */
-KatanaArena* katana_arena_create(void);
-void* katana_arena_alloc(KatanaArena* arena, size_t size);
-void katana_arena_destroy(KatanaArena* arena);
-    
+KatanaArena *katana_arena_create (void);
+
+void *katana_arena_alloc (KatanaArena *arena, size_t size);
+
+void katana_arena_destroy(KatanaArena * arena);
+
 #ifdef __cplusplus
 }
 #endif

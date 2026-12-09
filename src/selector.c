@@ -29,17 +29,16 @@
 #include <assert.h>
 #include <strings.h>
 
-#undef	assert
+#undef assert
 #define assert(x)
 
 // Refs:
 // http://www.w3.org/TR/css3-selectors/
 //
 
-static KatanaPseudoType name_to_pseudo_type(const char* name, bool hasArguments);
+static KatanaPseudoType name_to_pseudo_type (const char *name, bool hasArguments);
 
-bool katana_selector_crosses_tree_scopes(const KatanaSelector* selector)
-{
+bool katana_selector_crosses_tree_scopes (const KatanaSelector *selector) {
     // TODO: To be supported
     return false;
 }
@@ -55,32 +54,31 @@ bool katana_selector_crosses_tree_scopes(const KatanaSelector* selector)
 //     || selector->match == KatanaSelectorMatchAttributeEnd;
 // }
 
-static KatanaPseudoType katana_parse_pseudo_type(const char* name, bool hasArguments)
-{
+static KatanaPseudoType katana_parse_pseudo_type (const char *name, bool hasArguments) {
     KatanaPseudoType pseudoType = name_to_pseudo_type(name, hasArguments);
     if (pseudoType != KatanaPseudoUnknown)
         return pseudoType;
-    
+
     if (katana_string_has_prefix(name, "-webkit-"))
         return KatanaPseudoWebKitCustomElement;
-    
+
     return KatanaPseudoUnknown;
 }
 
-void katana_selector_extract_pseudo_type(KatanaSelector* selector)
-{
+void katana_selector_extract_pseudo_type (KatanaSelector *selector) {
     if (selector->pseudo == KatanaPseudoNotParsed)
         selector->pseudo = KatanaPseudoUnknown;
-    
-    if (selector->match != KatanaSelectorMatchPseudoClass && selector->match != KatanaSelectorMatchPseudoElement && selector->match != KatanaSelectorMatchPagePseudoClass)
+
+    if (selector->match != KatanaSelectorMatchPseudoClass && selector->match != KatanaSelectorMatchPseudoElement &&
+        selector->match != KatanaSelectorMatchPagePseudoClass)
         return;
-    bool hasArguments = (nullptr != selector->data->argument) || (nullptr != selector->data->selectors);    
+    bool hasArguments = (nullptr != selector->data->argument) || (nullptr != selector->data->selectors);
     selector->pseudo = katana_parse_pseudo_type(selector->data->value, hasArguments);
-    
+
     bool element = false; // pseudo-element
     bool compat = false; // single colon compatbility mode
     bool isPagePseudoClass = false; // Page pseudo-class
-    
+
     switch (selector->pseudo) {
         case KatanaPseudoAfter:
         case KatanaPseudoBefore:
@@ -173,7 +171,7 @@ void katana_selector_extract_pseudo_type(KatanaSelector* selector)
             isPagePseudoClass = true;
             break;
     }
-    
+
     bool matchPagePseudoClass = (selector->match == KatanaSelectorMatchPagePseudoClass);
     if (matchPagePseudoClass != isPagePseudoClass)
         selector->pseudo = KatanaPseudoUnknown;
@@ -186,114 +184,106 @@ void katana_selector_extract_pseudo_type(KatanaSelector* selector)
         selector->pseudo = KatanaPseudoUnknown;
 }
 
-bool katana_selector_matches_pseudo_element(KatanaSelector* selector)
-{
+bool katana_selector_matches_pseudo_element (KatanaSelector *selector) {
     if (selector->pseudo == KatanaPseudoUnknown)
         katana_selector_extract_pseudo_type(selector);
     return selector->match == KatanaSelectorMatchPseudoElement;
 }
 
-bool katana_selector_is_custom_pseudo_element(KatanaSelector* selector)
-{
+bool katana_selector_is_custom_pseudo_element (KatanaSelector *selector) {
     return selector->match == KatanaSelectorMatchPseudoElement && selector->pseudo == KatanaPseudoWebKitCustomElement;
 }
 
-bool katana_selector_is_direct_adjacent(KatanaSelector* selector)
-{
-    return selector->relation == KatanaSelectorRelationDirectAdjacent || selector->relation == KatanaSelectorRelationIndirectAdjacent;
+bool katana_selector_is_direct_adjacent (KatanaSelector *selector) {
+    return selector->relation == KatanaSelectorRelationDirectAdjacent || selector->relation ==
+           KatanaSelectorRelationIndirectAdjacent;
 }
 
-bool katana_selector_is_adjacent(KatanaSelector* selector)
-{
+bool katana_selector_is_adjacent (KatanaSelector *selector) {
     return selector->relation == KatanaSelectorRelationDirectAdjacent;
 }
 
-bool katana_selector_is_shadow(KatanaSelector* selector)
-{
-    return selector->relation == KatanaSelectorRelationShadowPseudo || selector->relation == KatanaSelectorRelationShadowDeep;
+bool katana_selector_is_shadow (KatanaSelector *selector) {
+    return selector->relation == KatanaSelectorRelationShadowPseudo || selector->relation ==
+           KatanaSelectorRelationShadowDeep;
 }
 
-bool katana_selector_is_sibling(KatanaSelector* selector)
-{
+bool katana_selector_is_sibling (KatanaSelector *selector) {
     katana_selector_extract_pseudo_type(selector);
 
     KatanaPseudoType type = selector->pseudo;
     return selector->relation == KatanaSelectorRelationDirectAdjacent
-        || selector->relation == KatanaSelectorRelationIndirectAdjacent
-        || type == KatanaPseudoEmpty
-        || type == KatanaPseudoFirstChild
-        || type == KatanaPseudoFirstOfType
-        || type == KatanaPseudoLastChild
-        || type == KatanaPseudoLastOfType
-        || type == KatanaPseudoOnlyChild
-        || type == KatanaPseudoOnlyOfType
-        || type == KatanaPseudoNthChild
-        || type == KatanaPseudoNthOfType
-        || type == KatanaPseudoNthLastChild
-        || type == KatanaPseudoNthLastOfType;
+           || selector->relation == KatanaSelectorRelationIndirectAdjacent
+           || type == KatanaPseudoEmpty
+           || type == KatanaPseudoFirstChild
+           || type == KatanaPseudoFirstOfType
+           || type == KatanaPseudoLastChild
+           || type == KatanaPseudoLastOfType
+           || type == KatanaPseudoOnlyChild
+           || type == KatanaPseudoOnlyOfType
+           || type == KatanaPseudoNthChild
+           || type == KatanaPseudoNthOfType
+           || type == KatanaPseudoNthLastChild
+           || type == KatanaPseudoNthLastOfType;
 }
 
-bool katana_selector_is_attribute(const KatanaSelector* selector)
-{
+bool katana_selector_is_attribute (const KatanaSelector *selector) {
     return selector->match >= KatanaSelectorMatchFirstAttribute;
 }
 
-bool katana_selector_is_content_pseudo_element(KatanaSelector* selector)
-{
+bool katana_selector_is_content_pseudo_element (KatanaSelector *selector) {
     katana_selector_extract_pseudo_type(selector);
     return selector->match == KatanaSelectorMatchPseudoElement && selector->pseudo == KatanaPseudoContent;
 }
 
-bool katana_selector_is_shadow_pseudo_element(KatanaSelector* selector)
-{
+bool katana_selector_is_shadow_pseudo_element (KatanaSelector *selector) {
     return selector->match == KatanaSelectorMatchPseudoElement
-            && selector->pseudo == KatanaPseudoShadow;
+           && selector->pseudo == KatanaPseudoShadow;
 }
 
-bool katana_selector_is_host_pseudo_class(KatanaSelector* selector)
-{
-    return selector->match == KatanaSelectorMatchPseudoClass && (selector->pseudo == KatanaPseudoHost || selector->pseudo == KatanaPseudoHostContext);
+bool katana_selector_is_host_pseudo_class (KatanaSelector *selector) {
+    return selector->match == KatanaSelectorMatchPseudoClass && (
+               selector->pseudo == KatanaPseudoHost || selector->pseudo == KatanaPseudoHostContext);
 }
 
-bool katana_selector_is_tree_boundary_crossing(KatanaSelector* selector)
-{
+bool katana_selector_is_tree_boundary_crossing (KatanaSelector *selector) {
     katana_selector_extract_pseudo_type(selector);
-    return selector->match == KatanaSelectorMatchPseudoClass && (selector->pseudo == KatanaPseudoHost || selector->pseudo == KatanaPseudoHostContext);
+    return selector->match == KatanaSelectorMatchPseudoClass && (
+               selector->pseudo == KatanaPseudoHost || selector->pseudo == KatanaPseudoHostContext);
 }
 
-bool katana_selector_is_insertion_point_crossing(KatanaSelector* selector)
-{
+bool katana_selector_is_insertion_point_crossing (KatanaSelector *selector) {
     katana_selector_extract_pseudo_type(selector);
     return (selector->match == KatanaSelectorMatchPseudoClass && selector->pseudo == KatanaPseudoHostContext)
-        || (selector->match == KatanaSelectorMatchPseudoElement && selector->pseudo == KatanaPseudoContent);
+           || (selector->match == KatanaSelectorMatchPseudoElement && selector->pseudo == KatanaPseudoContent);
 }
 
-static KatanaParserString* katana_build_relation_selector_string(KatanaParser* parser, const char* relation, KatanaParserString* string, KatanaParserString* next, KatanaSelector* tagHistory)
-{
-    if ( nullptr != relation ) {
+static KatanaParserString *katana_build_relation_selector_string (KatanaParser *parser, const char *relation,
+                                                                  KatanaParserString *string, KatanaParserString *next,
+                                                                  KatanaSelector *tagHistory) {
+    if (nullptr != relation) {
         katana_string_prepend_characters(parser, relation, string);
     }
-    
-    if ( nullptr != next ) {
+
+    if (nullptr != next) {
         katana_string_append_string(parser, next, string);
     }
-    
-    KatanaParserString * result = katana_selector_to_string(parser, tagHistory, (KatanaParserString*)string);
-    katana_parser_deallocate(parser, (void*) string->data);
-    katana_parser_deallocate(parser, (void*) string);
+
+    KatanaParserString *result = katana_selector_to_string(parser, tagHistory, (KatanaParserString *) string);
+    katana_parser_deallocate(parser, (void *) string->data);
+    katana_parser_deallocate(parser, (void *) string);
     return result;
 }
 
-KatanaParserString* katana_selector_to_string(KatanaParser* parser, KatanaSelector* selector, KatanaParserString* next)
-{
-    KatanaParserString* string = katana_parser_allocate(parser, sizeof(KatanaParserString));
+KatanaParserString *
+katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, KatanaParserString *next) {
+    KatanaParserString *string = katana_parser_allocate(parser, sizeof(KatanaParserString));
     katana_string_init(parser, string);
-    
+
     bool tag_is_implicit = true;
-    
-    if (selector->match == KatanaSelectorMatchTag && tag_is_implicit)
-    {
-        if ( nullptr == selector->tag->prefix )
+
+    if (selector->match == KatanaSelectorMatchTag && tag_is_implicit) {
+        if (nullptr == selector->tag->prefix)
             katana_string_append_characters(parser, selector->tag->local, string);
         else {
             katana_string_append_characters(parser, selector->tag->prefix, string);
@@ -302,7 +292,7 @@ KatanaParserString* katana_selector_to_string(KatanaParser* parser, KatanaSelect
         }
     }
 
-    const KatanaSelector* cs = selector;
+    const KatanaSelector *cs = selector;
 
     while (true) {
         if (cs->match == KatanaSelectorMatchId) {
@@ -314,7 +304,7 @@ KatanaParserString* katana_selector_to_string(KatanaParser* parser, KatanaSelect
         } else if (cs->match == KatanaSelectorMatchPseudoClass || cs->match == KatanaSelectorMatchPagePseudoClass) {
             katana_string_append_characters(parser, ":", string);
             katana_string_append_characters(parser, cs->data->value, string);
-            
+
             switch (cs->pseudo) {
                 case KatanaPseudoAny:
                 case KatanaPseudoIs:
@@ -322,21 +312,21 @@ KatanaParserString* katana_selector_to_string(KatanaParser* parser, KatanaSelect
                 case KatanaPseudoNot:
                 case KatanaPseudoHost:
                 case KatanaPseudoHostContext: {
-                    if ( cs->data->selectors ) {
-                        KatanaArray* sels = cs->data->selectors;
-                        for (size_t i=0; i<sels->length; i++) {
-                            KatanaParserString* str = katana_selector_to_string(parser, sels->data[i], nullptr);
+                    if (cs->data->selectors) {
+                        KatanaArray *sels = cs->data->selectors;
+                        for (size_t i = 0; i < sels->length; i++) {
+                            KatanaParserString *str = katana_selector_to_string(parser, sels->data[i], nullptr);
                             katana_string_append_string(parser, str, string);
-                            katana_parser_deallocate(parser, (void*) str->data);
-                            katana_parser_deallocate(parser, (void*) str);
-                            if ( i != sels->length -1 ) {
+                            katana_parser_deallocate(parser, (void *) str->data);
+                            katana_parser_deallocate(parser, (void *) str);
+                            if (i != sels->length - 1) {
                                 katana_string_append_characters(parser, ", ", string);
                             }
                         }
                         katana_string_append_characters(parser, ")", string);
                     }
                 }
-                    break;
+                break;
                 case KatanaPseudoLang:
                 case KatanaPseudoNthChild:
                 case KatanaPseudoNthLastChild:
@@ -345,7 +335,7 @@ KatanaParserString* katana_selector_to_string(KatanaParser* parser, KatanaSelect
                     katana_string_append_characters(parser, cs->data->argument, string);
                     katana_string_append_characters(parser, ")", string);
                 }
-                    break;
+                break;
                 default:
                     break;
             }
@@ -398,63 +388,54 @@ KatanaParserString* katana_selector_to_string(KatanaParser* parser, KatanaSelect
         cs = cs->tagHistory;
     }
 
-    KatanaSelector* tagHistory = cs->tagHistory;
+    KatanaSelector *tagHistory = cs->tagHistory;
 
-    if ( nullptr != tagHistory ) {
+    if (nullptr != tagHistory) {
         switch (cs->relation) {
-            case KatanaSelectorRelationDescendant:
-            {
+            case KatanaSelectorRelationDescendant: {
                 return katana_build_relation_selector_string(parser, " ", string, next, tagHistory);
             }
-            case KatanaSelectorRelationChild:
-            {
+            case KatanaSelectorRelationChild: {
                 return katana_build_relation_selector_string(parser, " > ", string, next, tagHistory);
             }
-            case KatanaSelectorRelationShadowDeep:
-            {
+            case KatanaSelectorRelationShadowDeep: {
                 return katana_build_relation_selector_string(parser, " /deep/ ", string, next, tagHistory);
             }
-            case KatanaSelectorRelationDirectAdjacent:
-            {
+            case KatanaSelectorRelationDirectAdjacent: {
                 return katana_build_relation_selector_string(parser, " + ", string, next, tagHistory);
             }
-            case KatanaSelectorRelationIndirectAdjacent:
-            {
+            case KatanaSelectorRelationIndirectAdjacent: {
                 return katana_build_relation_selector_string(parser, " ~ ", string, next, tagHistory);
             }
-            case KatanaSelectorRelationSubSelector:
-            {
+            case KatanaSelectorRelationSubSelector: {
                 return nullptr;
             }
-            case KatanaSelectorRelationShadowPseudo:
-            {
+            case KatanaSelectorRelationShadowPseudo: {
                 return katana_build_relation_selector_string(parser, nullptr, string, next, tagHistory);
             }
         }
     }
-    
-    if ( nullptr != next ) {
-        katana_string_append_string(parser, (KatanaParserString*)next, string);
+
+    if (nullptr != next) {
+        katana_string_append_string(parser, (KatanaParserString *) next, string);
     }
-    
-    return (KatanaParserString*)string;
+
+    return (KatanaParserString *) string;
 }
 
-static unsigned calc_specificity_for_one_selector(const KatanaSelector* selector)
-{
-    switch ( selector->match ) {
+static unsigned calc_specificity_for_one_selector (const KatanaSelector *selector) {
+    switch (selector->match) {
         case KatanaSelectorMatchId:
             return 0x10000;
-            
+
         case KatanaSelectorMatchPseudoClass:
             if (selector->pseudo == KatanaPseudoWhere)
                 return 0;
             if ((selector->pseudo == KatanaPseudoIs ||
                  selector->pseudo == KatanaPseudoNot) &&
-                selector->data && selector->data->selectors)
-            {
+                selector->data && selector->data->selectors) {
                 unsigned max_sp = 0;
-                KatanaArray* sels = selector->data->selectors;
+                KatanaArray *sels = selector->data->selectors;
                 for (size_t i = 0; i < sels->length; i++) {
                     unsigned sp = katana_calc_specificity_for_selector(sels->data[i]);
                     if (sp > max_sp)
@@ -473,32 +454,30 @@ static unsigned calc_specificity_for_one_selector(const KatanaSelector* selector
         case KatanaSelectorMatchAttributeBegin:
         case KatanaSelectorMatchAttributeEnd:
             return 0x100;
-            
+
         case KatanaSelectorMatchTag:
             return !strcasecmp(selector->tag->local, "*") ? 0 : 1;
         case KatanaSelectorMatchUnknown:
         case KatanaSelectorMatchPagePseudoClass:
             return 0;
     }
-    
+
     return 0;
 }
 
-unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector)
-{
+unsigned katana_calc_specificity_for_selector (const KatanaSelector *selector) {
     if (nullptr == selector) {
         return 0;
     }
-    
+
     constexpr unsigned idMask = 0xff0000;
     constexpr unsigned classMask = 0xff00;
     constexpr unsigned elementMask = 0xff;
-    
+
     unsigned total = 0;
     unsigned temp = 0;
-    
-    for (const KatanaSelector * next = selector; next; next = next->tagHistory)
-    {
+
+    for (const KatanaSelector *next = selector; next; next = next->tagHistory) {
         temp = total + calc_specificity_for_one_selector(next);
 
         if ((temp & idMask) < (total & idMask))
@@ -510,7 +489,7 @@ unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector)
         else
             total = temp;
     }
-        
+
     return total;
 }
 
@@ -518,113 +497,112 @@ unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector)
 // offset into a string buffer and making the bit fields smaller but
 // that could not be maintained by hand.
 typedef struct {
-    const char* string;
-    unsigned type:8;
+    const char *string;
+    unsigned type: 8;
 } KatanaNameToPseudoStruct;
 
 // These tables should be kept sorted.
 const static KatanaNameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
-    {"-internal-list-box",            KatanaPseudoListBox},
+    {"-internal-list-box", KatanaPseudoListBox},
     {"-internal-media-controls-cast-button", KatanaPseudoWebKitCustomElement},
     {"-internal-media-controls-overlay-cast-button", KatanaPseudoWebKitCustomElement},
     {"-internal-spatial-navigation-focus", KatanaPseudoSpatialNavigationFocus},
-    {"-webkit-any-link",              KatanaPseudoAnyLink},
-    {"-webkit-autofill",              KatanaPseudoAutofill},
-    {"-webkit-drag",                  KatanaPseudoDrag},
-    {"-webkit-full-page-media",       KatanaPseudoFullPageMedia},
-    {"-webkit-full-screen",           KatanaPseudoFullScreen},
-    {"-webkit-full-screen-ancestor",  KatanaPseudoFullScreenAncestor},
-    {"-webkit-full-screen-document",  KatanaPseudoFullScreenDocument},
-    {"-webkit-resizer",               KatanaPseudoResizer},
-    {"-webkit-scrollbar",             KatanaPseudoScrollbar},
-    {"-webkit-scrollbar-button",      KatanaPseudoScrollbarButton},
-    {"-webkit-scrollbar-corner",      KatanaPseudoScrollbarCorner},
-    {"-webkit-scrollbar-thumb",       KatanaPseudoScrollbarThumb},
-    {"-webkit-scrollbar-track",       KatanaPseudoScrollbarTrack},
+    {"-webkit-any-link", KatanaPseudoAnyLink},
+    {"-webkit-autofill", KatanaPseudoAutofill},
+    {"-webkit-drag", KatanaPseudoDrag},
+    {"-webkit-full-page-media", KatanaPseudoFullPageMedia},
+    {"-webkit-full-screen", KatanaPseudoFullScreen},
+    {"-webkit-full-screen-ancestor", KatanaPseudoFullScreenAncestor},
+    {"-webkit-full-screen-document", KatanaPseudoFullScreenDocument},
+    {"-webkit-resizer", KatanaPseudoResizer},
+    {"-webkit-scrollbar", KatanaPseudoScrollbar},
+    {"-webkit-scrollbar-button", KatanaPseudoScrollbarButton},
+    {"-webkit-scrollbar-corner", KatanaPseudoScrollbarCorner},
+    {"-webkit-scrollbar-thumb", KatanaPseudoScrollbarThumb},
+    {"-webkit-scrollbar-track", KatanaPseudoScrollbarTrack},
     {"-webkit-scrollbar-track-piece", KatanaPseudoScrollbarTrackPiece},
-    {"active",                        KatanaPseudoActive},
-    {"after",                         KatanaPseudoAfter},
-    {"backdrop",                      KatanaPseudoBackdrop},
-    {"before",                        KatanaPseudoBefore},
-    {"checked",                       KatanaPseudoChecked},
-    {"content",                       KatanaPseudoContent},
-    {"corner-present",                KatanaPseudoCornerPresent},
-    {"cue",                           KatanaPseudoWebKitCustomElement},
-    {"decrement",                     KatanaPseudoDecrement},
-    {"default",                       KatanaPseudoDefault},
-    {"disabled",                      KatanaPseudoDisabled},
-    {"double-button",                 KatanaPseudoDoubleButton},
-    {"empty",                         KatanaPseudoEmpty},
-    {"enabled",                       KatanaPseudoEnabled},
-    {"end",                           KatanaPseudoEnd},
-    {"first",                         KatanaPseudoFirstPage},
-    {"first-child",                   KatanaPseudoFirstChild},
-    {"first-letter",                  KatanaPseudoFirstLetter},
-    {"first-line",                    KatanaPseudoFirstLine},
-    {"first-of-type",                 KatanaPseudoFirstOfType},
-    {"focus",                         KatanaPseudoFocus},
-    {"future",                        KatanaPseudoFutureCue},
-    {"horizontal",                    KatanaPseudoHorizontal},
-    {"host",                          KatanaPseudoHost},
-    {"hover",                         KatanaPseudoHover},
-    {"in-range",                      KatanaPseudoInRange},
-    {"increment",                     KatanaPseudoIncrement},
-    {"indeterminate",                 KatanaPseudoIndeterminate},
-    {"invalid",                       KatanaPseudoInvalid},
-    {"last-child",                    KatanaPseudoLastChild},
-    {"last-of-type",                  KatanaPseudoLastOfType},
-    {"left",                          KatanaPseudoLeftPage},
-    {"link",                          KatanaPseudoLink},
-    {"no-button",                     KatanaPseudoNoButton},
-    {"only-child",                    KatanaPseudoOnlyChild},
-    {"only-of-type",                  KatanaPseudoOnlyOfType},
-    {"optional",                      KatanaPseudoOptional},
-    {"out-of-range",                  KatanaPseudoOutOfRange},
-    {"past",                          KatanaPseudoPastCue},
-    {"read-only",                     KatanaPseudoReadOnly},
-    {"read-write",                    KatanaPseudoReadWrite},
-    {"required",                      KatanaPseudoRequired},
-    {"right",                         KatanaPseudoRightPage},
-    {"root",                          KatanaPseudoRoot},
-    {"scope",                         KatanaPseudoScope},
-    {"selection",                     KatanaPseudoSelection},
-    {"shadow",                        KatanaPseudoShadow},
-    {"single-button",                 KatanaPseudoSingleButton},
-    {"start",                         KatanaPseudoStart},
-    {"target",                        KatanaPseudoTarget},
-    {"unresolved",                    KatanaPseudoUnresolved},
-    {"valid",                         KatanaPseudoValid},
-    {"vertical",                      KatanaPseudoVertical},
-    {"visited",                       KatanaPseudoVisited},
-    {"window-inactive",               KatanaPseudoWindowInactive},
+    {"active", KatanaPseudoActive},
+    {"after", KatanaPseudoAfter},
+    {"backdrop", KatanaPseudoBackdrop},
+    {"before", KatanaPseudoBefore},
+    {"checked", KatanaPseudoChecked},
+    {"content", KatanaPseudoContent},
+    {"corner-present", KatanaPseudoCornerPresent},
+    {"cue", KatanaPseudoWebKitCustomElement},
+    {"decrement", KatanaPseudoDecrement},
+    {"default", KatanaPseudoDefault},
+    {"disabled", KatanaPseudoDisabled},
+    {"double-button", KatanaPseudoDoubleButton},
+    {"empty", KatanaPseudoEmpty},
+    {"enabled", KatanaPseudoEnabled},
+    {"end", KatanaPseudoEnd},
+    {"first", KatanaPseudoFirstPage},
+    {"first-child", KatanaPseudoFirstChild},
+    {"first-letter", KatanaPseudoFirstLetter},
+    {"first-line", KatanaPseudoFirstLine},
+    {"first-of-type", KatanaPseudoFirstOfType},
+    {"focus", KatanaPseudoFocus},
+    {"future", KatanaPseudoFutureCue},
+    {"horizontal", KatanaPseudoHorizontal},
+    {"host", KatanaPseudoHost},
+    {"hover", KatanaPseudoHover},
+    {"in-range", KatanaPseudoInRange},
+    {"increment", KatanaPseudoIncrement},
+    {"indeterminate", KatanaPseudoIndeterminate},
+    {"invalid", KatanaPseudoInvalid},
+    {"last-child", KatanaPseudoLastChild},
+    {"last-of-type", KatanaPseudoLastOfType},
+    {"left", KatanaPseudoLeftPage},
+    {"link", KatanaPseudoLink},
+    {"no-button", KatanaPseudoNoButton},
+    {"only-child", KatanaPseudoOnlyChild},
+    {"only-of-type", KatanaPseudoOnlyOfType},
+    {"optional", KatanaPseudoOptional},
+    {"out-of-range", KatanaPseudoOutOfRange},
+    {"past", KatanaPseudoPastCue},
+    {"read-only", KatanaPseudoReadOnly},
+    {"read-write", KatanaPseudoReadWrite},
+    {"required", KatanaPseudoRequired},
+    {"right", KatanaPseudoRightPage},
+    {"root", KatanaPseudoRoot},
+    {"scope", KatanaPseudoScope},
+    {"selection", KatanaPseudoSelection},
+    {"shadow", KatanaPseudoShadow},
+    {"single-button", KatanaPseudoSingleButton},
+    {"start", KatanaPseudoStart},
+    {"target", KatanaPseudoTarget},
+    {"unresolved", KatanaPseudoUnresolved},
+    {"valid", KatanaPseudoValid},
+    {"vertical", KatanaPseudoVertical},
+    {"visited", KatanaPseudoVisited},
+    {"window-inactive", KatanaPseudoWindowInactive},
 };
 
 const static KatanaNameToPseudoStruct kPseudoTypeWithArgumentsMap[] = {
-    {"-webkit-any(",      KatanaPseudoAny},
-    {"cue(",              KatanaPseudoCue},
-    {"host(",             KatanaPseudoHost},
-    {"host-context(",     KatanaPseudoHostContext},
-    {"is(",               KatanaPseudoIs},
-    {"lang(",             KatanaPseudoLang},
-    {"not(",              KatanaPseudoNot},
-    {"nth-child(",        KatanaPseudoNthChild},
-    {"nth-last-child(",   KatanaPseudoNthLastChild},
+    {"-webkit-any(", KatanaPseudoAny},
+    {"cue(", KatanaPseudoCue},
+    {"host(", KatanaPseudoHost},
+    {"host-context(", KatanaPseudoHostContext},
+    {"is(", KatanaPseudoIs},
+    {"lang(", KatanaPseudoLang},
+    {"not(", KatanaPseudoNot},
+    {"nth-child(", KatanaPseudoNthChild},
+    {"nth-last-child(", KatanaPseudoNthLastChild},
     {"nth-last-of-type(", KatanaPseudoNthLastOfType},
-    {"nth-of-type(",      KatanaPseudoNthOfType},
-    {"where(",            KatanaPseudoWhere},
+    {"nth-of-type(", KatanaPseudoNthOfType},
+    {"where(", KatanaPseudoWhere},
 };
 
-static const KatanaNameToPseudoStruct* lower_bound(const KatanaNameToPseudoStruct *map,
-                                                   size_t count, const char* key);
+static const KatanaNameToPseudoStruct *lower_bound (const KatanaNameToPseudoStruct *map,
+                                                    size_t count, const char *key);
 
-static KatanaPseudoType name_to_pseudo_type(const char* name, bool hasArguments)
-{
+static KatanaPseudoType name_to_pseudo_type (const char *name, bool hasArguments) {
     if (nullptr == name)
         return KatanaPseudoUnknown;
-    
-    const KatanaNameToPseudoStruct* pseudoTypeMap;
+
+    const KatanaNameToPseudoStruct *pseudoTypeMap;
     size_t count;
-    
+
     if (hasArguments) {
         pseudoTypeMap = kPseudoTypeWithArgumentsMap;
         count = sizeof(kPseudoTypeWithArgumentsMap) / sizeof(KatanaNameToPseudoStruct);
@@ -632,19 +610,19 @@ static KatanaPseudoType name_to_pseudo_type(const char* name, bool hasArguments)
         pseudoTypeMap = kPseudoTypeWithoutArgumentsMap;
         count = sizeof(kPseudoTypeWithoutArgumentsMap) / sizeof(KatanaNameToPseudoStruct);
     }
-    
-    const KatanaNameToPseudoStruct* match = lower_bound(pseudoTypeMap, count, name);
-    if ( match == (pseudoTypeMap + count)
-         || 0 != strcasecmp(match->string, name) )
+
+    const KatanaNameToPseudoStruct *match = lower_bound(pseudoTypeMap, count, name);
+    if (match == (pseudoTypeMap + count)
+        || 0 != strcasecmp(match->string, name))
         return KatanaPseudoUnknown;
-    
+
     return match->type;
 }
 
-static const KatanaNameToPseudoStruct* lower_bound(const KatanaNameToPseudoStruct *array,
-                                                   size_t size, const char* key) {
-    const KatanaNameToPseudoStruct* it;
-    const KatanaNameToPseudoStruct* first = array;
+static const KatanaNameToPseudoStruct *lower_bound (const KatanaNameToPseudoStruct *array,
+                                                    size_t size, const char *key) {
+    const KatanaNameToPseudoStruct *it;
+    const KatanaNameToPseudoStruct *first = array;
     size_t count = size, step;
     while (count > 0) {
         it = first;
@@ -660,24 +638,23 @@ static const KatanaNameToPseudoStruct* lower_bound(const KatanaNameToPseudoStruc
 
 #if KATANA_PARSER_DEBUG
 
-void test_lower_bound()
-{
-    const KatanaNameToPseudoStruct* pseudoTypeMap;
+void test_lower_bound () {
+    const KatanaNameToPseudoStruct *pseudoTypeMap;
     size_t count;
-    
+
     pseudoTypeMap = kPseudoTypeWithArgumentsMap;
     count = sizeof(kPseudoTypeWithArgumentsMap) / sizeof(KatanaNameToPseudoStruct);
-    
-    for ( size_t i = 0; i < count; i++ ) {
-        const KatanaNameToPseudoStruct* res = lower_bound(pseudoTypeMap, count, pseudoTypeMap[i].string);
+
+    for (size_t i = 0; i < count; i++) {
+        const KatanaNameToPseudoStruct *res = lower_bound(pseudoTypeMap, count, pseudoTypeMap[i].string);
         assert(pseudoTypeMap[i].type == res->type);
     }
-    
+
     pseudoTypeMap = kPseudoTypeWithoutArgumentsMap;
     count = sizeof(kPseudoTypeWithoutArgumentsMap) / sizeof(KatanaNameToPseudoStruct);
-    
-    for ( size_t i = 0; i < count; i++ ) {
-        const KatanaNameToPseudoStruct* res = lower_bound(pseudoTypeMap, count, pseudoTypeMap[i].string);
+
+    for (size_t i = 0; i < count; i++) {
+        const KatanaNameToPseudoStruct *res = lower_bound(pseudoTypeMap, count, pseudoTypeMap[i].string);
         assert(pseudoTypeMap[i].type == res->type);
     }
 }
