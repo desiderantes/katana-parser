@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0; defaults to v<meson project version>)'
+        required: false
+        type: string
+      draft:
+        description: 'Create as a draft release'
+        required: false
+        default: false
+        type: boolean
+      prerelease:
+        description: 'Mark as a pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-14 flex bison ninja-build python3-pip xz-utils
+          python3 -m pip install --break-system-packages 'meson>=1.10'
+
+      - name: Resolve release version and tag
+        id: meta
+        run: |
+          VERSION=$(python3 -c '
+          import re, pathlib
+          m = re.search(r"version\s*:\s*\x27([^\x27]+)\x27", pathlib.Path("meson.build").read_text())
+          assert m, "Could not parse version from meson.build"
+          print(m.group(1))
+          ')
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if [ -z "$TAG" ]; then
+            TAG="v${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and verify dist tarball
+        env:
+          CC: gcc-14
+        run: |
+          meson setup build
+          meson test -C build --print-errorlogs
+          meson dist -C build --formats xztar ${ACT:+--allow-dirty}
+
+          mkdir -p dist-out
+          cp build/meson-dist/katana-*.tar.xz dist-out/
+          (cd dist-out && sha256sum katana-*.tar.xz > katana-${{ steps.meta.outputs.version }}.tar.xz.sha256sum)
+          ls -la dist-out
+
+      - name: Verify tarball builds without flex or bison
+        env:
+          CC: gcc-14
+        run: |
+          sudo apt-get remove -y flex bison
+          mkdir -p dist-check
+          tar -xf dist-out/katana-*.tar.xz -C dist-check --strip-components=1
+          meson setup dist-check/build dist-check
+          meson compile -C dist-check/build
+          meson test -C dist-check/build --print-errorlogs
+
+      - name: Upload dist artifact
+        if: ${{ !env.ACT }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: katana-${{ steps.meta.outputs.tag }}-dist
+          path: dist-out/*
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: ${{ !env.ACT }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FLAGS=(--generate-notes --title "katana ${{ steps.meta.outputs.tag }}")
+          if [ "${{ inputs.draft }}" = "true" ]; then
+            FLAGS+=(--draft)
+          fi
+          if [ "${{ inputs.prerelease }}" = "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+          gh release create "${{ steps.meta.outputs.tag }}" \
+            dist-out/* \
+            "${FLAGS[@]}"

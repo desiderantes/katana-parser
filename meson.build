@@ -1,7 +1,7 @@
 project(
   'katana',
   'c',
-  version: '0.8.0',
+  version: '1.0.0',
   license: 'MIT',
   meson_version: '>= 1.10.0',
   default_options: [
