@@ -430,6 +430,42 @@ static void test_units_math_functions_and_api (void) {
     katana_destroy_output(out);
 }
 
+static void test_calc_var_raw_formatting_and_charset (void) {
+    const char *css =
+            "@charset \"UTF-8\";\n"
+            "window:inactive titlebar {\n"
+            "  font-family: \"DejaVu Sans\", sans-serif;\n"
+            "  background: linear-gradient(to bottom, var(--top), var(--bottom, #112233));\n"
+            "  width: calc((var(--pad) + 4px) * 2);\n"
+            "  height: calc(100% - min(20px, 5vw));\n"
+            "  color: rgb(255 0 128 / 0.5);\n"
+            "}\n";
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->encoding != nullptr && strcmp(out->stylesheet->encoding, "UTF-8") == 0);
+    assert(out->stylesheet->rules.length == 1);
+
+    KatanaStyleRule *sr = out->stylesheet->rules.data[0];
+    assert(sr->declarations->length == 5);
+
+    KatanaDeclaration *d_font = sr->declarations->data[0];
+    assert(strcmp(d_font->raw, "\"DejaVu Sans\", sans-serif") == 0);
+
+    KatanaDeclaration *d_bg = sr->declarations->data[1];
+    assert(strcmp(d_bg->raw, "linear-gradient(to bottom, var(--top), var(--bottom, #112233))") == 0);
+
+    KatanaDeclaration *d_width = sr->declarations->data[2];
+    assert(strcmp(d_width->raw, "calc((var(--pad) + 4px) * 2)") == 0);
+
+    KatanaDeclaration *d_height = sr->declarations->data[3];
+    assert(strcmp(d_height->raw, "calc(100% - min(20px, 5vw))") == 0);
+
+    KatanaDeclaration *d_color = sr->declarations->data[4];
+    assert(strcmp(d_color->raw, "rgb(255 0 128 / 0.5)") == 0);
+
+    katana_destroy_output(out);
+}
+
 int main (void) {
     test_stylesheet_rules();
     test_fragment_modes();
@@ -442,6 +478,7 @@ int main (void) {
     test_qualified_rules_and_single_declaration();
     test_comments();
     test_units_math_functions_and_api();
+    test_calc_var_raw_formatting_and_charset();
     puts("All katana tests passed.");
     return 0;
 }

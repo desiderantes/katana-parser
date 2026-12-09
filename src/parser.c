@@ -355,8 +355,10 @@ void katana_parser_clear_keyframes ([[maybe_unused]] KatanaParser *parser,
                                     [[maybe_unused]] KatanaArray *keyframes) {
 }
 
-void katana_set_charset ([[maybe_unused]] KatanaParser *parser,
-                         [[maybe_unused]] KatanaParserString *charset) {
+void katana_set_charset (KatanaParser *parser, KatanaParserString *charset) {
+    if (nullptr == parser || nullptr == parser->output || nullptr == parser->output->stylesheet || nullptr == charset)
+        return;
+    parser->output->stylesheet->encoding = katana_string_to_characters(parser, charset);
 }
 
 KatanaRule *katana_new_import_rule (KatanaParser *parser, KatanaParserString *href, KatanaArray *media) {
@@ -1238,16 +1240,11 @@ static void katana_stringify_value_list_into (KatanaParser *parser, KatanaArray 
     for (size_t i = 0; i < values->length; ++i) {
         KatanaValue *value = values->data[i];
         katana_stringify_value_into(parser, value, buffer);
-        if (i < values->length - 1) {
-            if (value->unit != KATANA_VALUE_PARSER_OPERATOR) {
-                if (i < values->length - 2) {
-                    KatanaValue *next = values->data[i + 1];
-                    if (next->unit != KATANA_VALUE_PARSER_OPERATOR) {
-                        katana_string_append_characters(parser, " ", buffer);
-                    }
-                } else {
-                    katana_string_append_characters(parser, " ", buffer);
-                }
+        if (i + 1 < values->length) {
+            KatanaValue *next = values->data[i + 1];
+            if (value->unit != KATANA_VALUE_PARSER_OPERATOR &&
+                next->unit != KATANA_VALUE_PARSER_OPERATOR) {
+                katana_string_append_characters(parser, " ", buffer);
             }
         }
     }
@@ -1292,15 +1289,32 @@ static void katana_stringify_value_into (KatanaParser *parser, KatanaValue *valu
         case KATANA_VALUE_HZ:
         case KATANA_VALUE_KHZ:
         case KATANA_VALUE_TURN:
+        case KATANA_VALUE_VW:
+        case KATANA_VALUE_VH:
+        case KATANA_VALUE_VMIN:
+        case KATANA_VALUE_VMAX:
+        case KATANA_VALUE_FR:
             if (value->raw)
                 katana_string_append_characters(parser, value->raw, buffer);
             break;
         case KATANA_VALUE_IDENT:
-        case KATANA_VALUE_STRING:
         case KATANA_VALUE_DIMENSION:
         case KATANA_VALUE_UNICODE_RANGE:
             if (value->string)
                 katana_string_append_characters(parser, value->string, buffer);
+            break;
+        case KATANA_VALUE_STRING:
+            katana_string_append_characters(parser, "\"", buffer);
+            if (value->string) {
+                for (const char *p = value->string; *p != '\0'; ++p) {
+                    if (*p == '"' || *p == '\\') {
+                        katana_string_append_characters(parser, "\\", buffer);
+                    }
+                    char ch[2] = {*p, '\0'};
+                    katana_string_append_characters(parser, ch, buffer);
+                }
+            }
+            katana_string_append_characters(parser, "\"", buffer);
             break;
         case KATANA_VALUE_PARSER_FUNCTION:
             if (value->function) {
@@ -1312,12 +1326,24 @@ static void katana_stringify_value_into (KatanaParser *parser, KatanaValue *valu
             break;
         case KATANA_VALUE_PARSER_OPERATOR: {
             char op[4];
-            if (value->iValue != '=') {
-                snprintf(op, sizeof(op), " %c ", value->iValue);
-            } else {
-                snprintf(op, sizeof(op), " %c", value->iValue);
+            switch (value->iValue) {
+                case ',':
+                    katana_string_append_characters(parser, ", ", buffer);
+                    break;
+                case '(':
+                case ')':
+                case '=':
+                case '!':
+                case ';':
+                case ':':
+                    snprintf(op, sizeof(op), "%c", value->iValue);
+                    katana_string_append_characters(parser, op, buffer);
+                    break;
+                default:
+                    snprintf(op, sizeof(op), " %c ", value->iValue);
+                    katana_string_append_characters(parser, op, buffer);
+                    break;
             }
-            katana_string_append_characters(parser, op, buffer);
             break;
         }
         case KATANA_VALUE_PARSER_LIST:

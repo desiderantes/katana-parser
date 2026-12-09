@@ -1460,7 +1460,9 @@ function:
 
 calc_func_term:
     unary_term
-  | unary_operator unary_term { $$ = $2; $$->fValue *= $1; }
+  | unary_operator unary_term { $$ = $2; katana_value_set_sign(parser, $$, $1); }
+  | function
+  | calc_function
   ;
 
 calc_func_operator:
@@ -1480,7 +1482,6 @@ calc_func_paren_expr:
 
         $$ = $3;
         katana_value_list_insert(parser, katana_new_operator_value(parser, '('), 0, $$);
-        katana_new_operator_value(parser, ')');
         katana_value_list_add(parser, katana_new_operator_value(parser, ')'), $$);
     
     }
