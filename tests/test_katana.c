@@ -172,12 +172,39 @@ static void test_custom_properties_and_hex_alpha(void)
     katana_destroy_output(out);
 }
 
+static void test_is_and_where_selectors(void)
+{
+    KatanaOutput* out = parse_str(":where(#main, .card) { color: red; }",
+                                  KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 1);
+    KatanaStyleRule* r0 = out->stylesheet->rules.data[0];
+    assert(r0->selectors->length == 1);
+    KatanaSelector* s0 = r0->selectors->data[0];
+    assert(s0->pseudo == KatanaPseudoWhere);
+    assert(s0->data != nullptr && s0->data->selectors != nullptr);
+    assert(s0->data->selectors->length == 2);
+    assert(katana_calc_specificity_for_selector(s0) == 0);
+    katana_destroy_output(out);
+
+    out = parse_str("button:is(.close, #primary) { color: white; }",
+                    KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 1);
+    KatanaStyleRule* r1 = out->stylesheet->rules.data[0];
+    KatanaSelector* s1 = r1->selectors->data[0];
+    /* button (1) + max(.close=0x100, #primary=0x10000) = 0x10001 */
+    assert(katana_calc_specificity_for_selector(s1) == 0x10001);
+    katana_destroy_output(out);
+}
+
 int main(void)
 {
     test_stylesheet_rules();
     test_fragment_modes();
     test_error_recovery();
     test_custom_properties_and_hex_alpha();
+    test_is_and_where_selectors();
     puts("All katana tests passed.");
     return 0;
 }

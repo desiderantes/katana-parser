@@ -27,12 +27,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/timeb.h>
+#include <time.h>
 
 #include "katana.h"
 
-#define StopWatchBegin(begin) struct timeb t1; ftime(&t1);
-#define StopWatchEnd(begin) struct timeb t2; ftime(&t2); printf("<" #begin "> costs %dms.\n", (t2.millitm - t1.millitm));
+#define StopWatchBegin(begin) struct timespec t1; timespec_get(&t1, TIME_UTC);
+#define StopWatchEnd(begin) struct timespec t2; timespec_get(&t2, TIME_UTC); \
+    printf("<" #begin "> costs %ldms.\n", (t2.tv_sec - t1.tv_sec) * 1000L + (t2.tv_nsec - t1.tv_nsec) / 1000000L);
 
 void help() {
     printf("Usage: fragment \"<fragment css string>\" <mode>.\n");

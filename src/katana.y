@@ -164,6 +164,8 @@ bool boolean;
 %token <string> KATANA_CSS_URI
 %token <string> KATANA_CSS_FUNCTION
 %token KATANA_CSS_ANYFUNCTION
+%token <string> KATANA_CSS_ISFUNCTION
+%token <string> KATANA_CSS_WHEREFUNCTION
 %token KATANA_CSS_CUEFUNCTION
 %token <string> KATANA_CSS_NOTFUNCTION
 %token <string> KATANA_CSS_CALCFUNCTION
@@ -1144,6 +1146,24 @@ pseudo:
     
     }
   | ':' KATANA_CSS_NOTFUNCTION selector_recovery closing_parenthesis { YYERROR; }
+  | ':' KATANA_CSS_ISFUNCTION maybe_space selector_list maybe_space closing_parenthesis {
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoClass;
+        $$->pseudo = KatanaPseudoIs;
+        katana_adopt_selector_list(parser, $4, $$);
+        katana_string_to_lowercase(parser, &$2);
+        katana_selector_set_value(parser, $$, &$2);
+    }
+  | ':' KATANA_CSS_ISFUNCTION selector_recovery closing_parenthesis { YYERROR; }
+  | ':' KATANA_CSS_WHEREFUNCTION maybe_space selector_list maybe_space closing_parenthesis {
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoClass;
+        $$->pseudo = KatanaPseudoWhere;
+        katana_adopt_selector_list(parser, $4, $$);
+        katana_string_to_lowercase(parser, &$2);
+        katana_selector_set_value(parser, $$, &$2);
+    }
+  | ':' KATANA_CSS_WHEREFUNCTION selector_recovery closing_parenthesis { YYERROR; }
   | ':' KATANA_CSS_HOSTFUNCTION selector_recovery closing_parenthesis { YYERROR; }
   | ':' KATANA_CSS_HOSTCONTEXTFUNCTION selector_recovery closing_parenthesis { YYERROR; }
   ;

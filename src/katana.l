@@ -168,6 +168,8 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 "url("{w}{string}{w}")"         {KATANA_TOKEN(KATANA_CSS_URI)}
 "url("{w}{url}{w}")"            {KATANA_TOKEN(KATANA_CSS_URI)}
 "any("                          {KATANA_TOKEN(KATANA_CSS_ANYFUNCTION)}
+"is("                           {KATANA_TOKEN(KATANA_CSS_ISFUNCTION)}
+"where("                        {KATANA_TOKEN(KATANA_CSS_WHEREFUNCTION)}
 "cue("                          {KATANA_TOKEN(KATANA_CSS_CUEFUNCTION)}
 "not("                          {KATANA_TOKEN(KATANA_CSS_NOTFUNCTION)}
 "calc("                         |

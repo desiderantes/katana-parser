@@ -117,6 +117,8 @@ void katana_selector_extract_pseudo_type(KatanaSelector* selector)
         case KatanaPseudoLink:
         case KatanaPseudoVisited:
         case KatanaPseudoAny:
+        case KatanaPseudoIs:
+        case KatanaPseudoWhere:
         case KatanaPseudoAnyLink:
         case KatanaPseudoAutofill:
         case KatanaPseudoHover:
@@ -315,6 +317,8 @@ KatanaParserString* katana_selector_to_string(KatanaParser* parser, KatanaSelect
             
             switch (cs->pseudo) {
                 case KatanaPseudoAny:
+                case KatanaPseudoIs:
+                case KatanaPseudoWhere:
                 case KatanaPseudoNot:
                 case KatanaPseudoHost:
                 case KatanaPseudoHostContext: {
@@ -443,6 +447,22 @@ unsigned calc_specificity_for_one_selector(const KatanaSelector* selector)
             return 0x10000;
             
         case KatanaSelectorMatchPseudoClass:
+            if (selector->pseudo == KatanaPseudoWhere)
+                return 0;
+            if ((selector->pseudo == KatanaPseudoIs ||
+                 selector->pseudo == KatanaPseudoNot) &&
+                selector->data && selector->data->selectors)
+            {
+                unsigned max_sp = 0;
+                KatanaArray* sels = selector->data->selectors;
+                for (size_t i = 0; i < sels->length; i++) {
+                    unsigned sp = katana_calc_specificity_for_selector(sels->data[i]);
+                    if (sp > max_sp)
+                        max_sp = sp;
+                }
+                return max_sp;
+            }
+            return 0x100;
         case KatanaSelectorMatchAttributeExact:
         case KatanaSelectorMatchClass:
         case KatanaSelectorMatchAttributeSet:
@@ -584,12 +604,14 @@ const static KatanaNameToPseudoStruct kPseudoTypeWithArgumentsMap[] = {
     {"cue(",              KatanaPseudoCue},
     {"host(",             KatanaPseudoHost},
     {"host-context(",     KatanaPseudoHostContext},
+    {"is(",               KatanaPseudoIs},
     {"lang(",             KatanaPseudoLang},
     {"not(",              KatanaPseudoNot},
     {"nth-child(",        KatanaPseudoNthChild},
     {"nth-last-child(",   KatanaPseudoNthLastChild},
     {"nth-last-of-type(", KatanaPseudoNthLastOfType},
     {"nth-of-type(",      KatanaPseudoNthOfType},
+    {"where(",            KatanaPseudoWhere},
 };
 
 static const KatanaNameToPseudoStruct* lower_bound(const KatanaNameToPseudoStruct *map,

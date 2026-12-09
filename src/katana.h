@@ -104,6 +104,8 @@ typedef enum {
     KatanaPseudoLink,
     KatanaPseudoVisited,
     KatanaPseudoAny,
+    KatanaPseudoIs,
+    KatanaPseudoWhere,
     KatanaPseudoAnyLink,
     KatanaPseudoAutofill,
     KatanaPseudoHover,
