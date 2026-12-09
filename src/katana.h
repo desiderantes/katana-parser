@@ -30,8 +30,8 @@
 #define KATANA_H
 
 #include <stdio.h>
-#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #if defined(_WIN32) || defined(__CYGWIN__)
 #  if defined(KATANA_BUILDING)
@@ -53,7 +53,7 @@ extern "C" {
 
 typedef struct KatanaArena KatanaArena;
 
-typedef enum {
+typedef enum : uint8_t {
     KatanaRuleUnknown = 0,
     KatanaRuleStyle,
     KatanaRuleImport,
@@ -64,13 +64,13 @@ typedef enum {
     KatanaRuleCharset,
 } KatanaRuleType;
 
-typedef enum {
+typedef enum : uint8_t {
     KatanaMediaQueryRestrictorNone,
     KatanaMediaQueryRestrictorOnly,
     KatanaMediaQueryRestrictorNot,
 } KatanaMediaQueryRestrictor;
 
-typedef enum {
+typedef enum : uint8_t {
     KatanaSelectorMatchUnknown = 0,
     KatanaSelectorMatchTag,                 // Example: div
     KatanaSelectorMatchId,                  // Example: #id
@@ -88,7 +88,7 @@ typedef enum {
     KatanaSelectorMatchFirstAttribute = KatanaSelectorMatchAttributeExact,
 } KatanaSelectorMatch;
 
-typedef enum {
+typedef enum : uint8_t {
     KatanaSelectorRelationSubSelector,      // "No space" combinator
     KatanaSelectorRelationDescendant,       // "Space" combinator
     KatanaSelectorRelationChild,            // > combinator
@@ -98,7 +98,7 @@ typedef enum {
     KatanaSelectorRelationShadowDeep        // /shadow-deep/ combinator
 } KatanaSelectorRelation;
     
-typedef enum {
+typedef enum : uint8_t {
     KatanaPseudoNotParsed,
     KatanaPseudoUnknown,
     KatanaPseudoEmpty,
@@ -185,12 +185,12 @@ typedef enum {
     KatanaPseudoListBox
 } KatanaPseudoType;
 
-typedef enum {
+typedef enum : uint8_t {
     KatanaAttributeMatchTypeCaseSensitive,
     KatanaAttributeMatchTypeCaseInsensitive,
 } KatanaAttributeMatchType;
 
-typedef enum {
+typedef enum : uint8_t {
     KATANA_VALUE_UNKNOWN = 0,
     KATANA_VALUE_NUMBER,
     KATANA_VALUE_PERCENTAGE,
@@ -246,15 +246,15 @@ typedef enum {
     KATANA_VALUE_VALUE_ID,
 } KatanaValueUnit;
 
-typedef enum {
+typedef enum : uint8_t {
     KatanaValueInvalid = 0,
-    KatanaValueInherit = 1,
-    KatanaValueInitial = 2,
-    KatanaValueNone = 3,
-    KatanaValueCustom = 0x100010,
+    KatanaValueInherit,
+    KatanaValueInitial,
+    KatanaValueNone,
+    KatanaValueCustom,
 } KatanaValueID;
 
-typedef enum { KatanaParseError } KatanaErrorType;
+typedef enum : uint8_t { KatanaParseError } KatanaErrorType;
 
 typedef struct {
     const char* local; // tag local name
@@ -400,7 +400,7 @@ typedef struct KatanaSelector {
     struct KatanaSelector* tagHistory;
 } KatanaSelector;
     
-KATANA_API unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector);
+[[nodiscard]] KATANA_API unsigned katana_calc_specificity_for_selector(const KatanaSelector* selector);
 
 typedef struct {
 	// property name
@@ -463,7 +463,7 @@ typedef struct {
 /**
  * Parser mode
  */
-typedef enum KatanaParserMode {
+typedef enum KatanaParserMode : uint8_t {
 	// Normal CSS content used in External CSS files or Internal CSS, may include more than 1 css rules.
     KatanaParserModeStylesheet,
 
@@ -516,12 +516,12 @@ typedef struct KatanaInternalOutput {
  *
  *  @return The result of parsing
  */
-KATANA_API KatanaOutput* katana_parse(const char* str, size_t len, KatanaParserMode mode);
+[[nodiscard]] KATANA_API KatanaOutput* katana_parse(const char* str, size_t len, KatanaParserMode mode);
 
 /**
  *  Convenience wrapper for NUL-terminated CSS strings.
  */
-KATANA_API KatanaOutput* katana_parse_string(const char* str, KatanaParserMode mode);
+[[nodiscard]] KATANA_API KatanaOutput* katana_parse_string(const char* str, KatanaParserMode mode);
 
 /**
  *  Parse a complete CSS file
@@ -530,7 +530,7 @@ KATANA_API KatanaOutput* katana_parse_string(const char* str, KatanaParserMode m
  *
  *  @return The result of parsing
  */
-KATANA_API KatanaOutput* katana_parse_in(FILE* fp);
+[[nodiscard]] KATANA_API KatanaOutput* katana_parse_in(FILE* fp);
 
 /**
  *  Free the output

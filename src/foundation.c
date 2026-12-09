@@ -27,11 +27,11 @@
 #include "foundation.h"
 #include "parser.h"
 
+#include <stdckdint.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <stdbool.h>
 #include <assert.h>
 
 //#undef	assert
@@ -41,7 +41,7 @@ struct KatanaInternalParser;
 
 const KatanaParserString kKatanaAsteriskString = {"*", 1};
 
-static const size_t kDefaultStringBufferSize = 12;
+static constexpr size_t kDefaultStringBufferSize = 12;
 
 static void maybe_resize_string(struct KatanaInternalParser* parser,
                                 size_t additional_chars,
@@ -105,18 +105,17 @@ bool katana_string_has_prefix(const char* str, const char* prefix)
 {
     size_t pre_len = strlen(prefix);
     size_t str_len = strlen(str);
-    return pre_len <= str_len && strncasecmp(prefix, str, pre_len);
+    return pre_len <= str_len && strncasecmp(prefix, str, pre_len) == 0;
 }
 
-void katana_string_to_lowercase(struct KatanaInternalParser* parser,
+void katana_string_to_lowercase([[maybe_unused]] struct KatanaInternalParser* parser,
                                 KatanaParserString* str)
 {
     if ( !str )
         return;
-    // FIXME: @(QFish) the char* in string piece is const, to find a better way
-    char *c = (char*)str->data;
-    for (int i=0; i < str->length; i++) {
-        *c = tolower(*c);
+    char *c = str->data;
+    for (size_t i = 0; i < str->length; i++) {
+        *c = (char)tolower((unsigned char)*c);
         c++;
     }
 }
@@ -125,9 +124,9 @@ void katana_string_to_lowercase(struct KatanaInternalParser* parser,
 
 const char* katana_string_to_characters(struct KatanaInternalParser * parser, const KatanaParserString* str)
 {
-    assert(NULL != str);
-    if (NULL == str)
-        return NULL;
+    assert(nullptr != str);
+    if (nullptr == str)
+        return nullptr;
     
     char* buffer = katana_parser_allocate(parser, sizeof(char) * (str->length + 1));
     memcpy(buffer, str->data, str->length);
@@ -138,8 +137,8 @@ const char* katana_string_to_characters(struct KatanaInternalParser * parser, co
 const char* katana_string_to_characters_with_prefix_char(struct KatanaInternalParser * parser, const KatanaParserString* str, const char prefix)
 {
     assert(str);
-    if (NULL == str)
-        return NULL;
+    if (nullptr == str)
+        return nullptr;
     
     char* buffer = katana_parser_allocate(parser, sizeof(char) * (str->length + 2));
     memcpy((buffer + 1), str->data, str->length);
@@ -156,9 +155,13 @@ void katana_array_init(struct KatanaInternalParser* parser,
     array->length = 0;
     array->capacity = initial_capacity;
     if (initial_capacity > 0) {
-        array->data = katana_parser_allocate(parser, sizeof(void*) * initial_capacity);
+        size_t num_bytes;
+        if (ckd_mul(&num_bytes, sizeof(void*), initial_capacity)) {
+            abort();
+        }
+        array->data = katana_parser_allocate(parser, num_bytes);
     } else {
-        array->data = NULL;
+        array->data = nullptr;
     }
 }
 
@@ -174,8 +177,13 @@ static void enlarge_array_if_full(struct KatanaInternalParser* parser,
     if (array->length >= array->capacity) {
         if (array->capacity) {
             size_t old_num_bytes = sizeof(void*) * array->capacity;
-            array->capacity *= 2;
-            size_t num_bytes = sizeof(void*) * array->capacity;
+            size_t new_capacity;
+            size_t num_bytes;
+            if (ckd_mul(&new_capacity, array->capacity, (size_t)2) ||
+                ckd_mul(&num_bytes, sizeof(void*), new_capacity)) {
+                abort();
+            }
+            array->capacity = new_capacity;
             void** temp = katana_parser_allocate(parser, num_bytes);
             memcpy(temp, array->data, old_num_bytes);
             katana_parser_deallocate(parser, array->data);
@@ -198,16 +206,17 @@ void katana_array_add(struct KatanaInternalParser* parser,
 
 void* katana_array_pop(struct KatanaInternalParser* parser,
                        KatanaArray* array) {
+    (void)parser;
     if (array->length == 0) {
-        return NULL;
+        return nullptr;
     }
     return array->data[--array->length];
 }
 
-int katana_array_index_of(KatanaArray* array, void* element) {
-    for (int i = 0; i < array->length; ++i) {
+static int katana_array_index_of(KatanaArray* array, void* element) {
+    for (size_t i = 0; i < array->length; ++i) {
         if (array->data[i] == element) {
-            return i;
+            return (int)i;
         }
     }
     return -1;
@@ -252,15 +261,14 @@ void* katana_parser_allocate(struct KatanaInternalParser* parser, size_t size) {
     return katana_arena_alloc(parser->arena, size);
 }
 
-void katana_parser_deallocate(struct KatanaInternalParser* parser, void* ptr) {
-    (void)parser;
-    (void)ptr;
+void katana_parser_deallocate([[maybe_unused]] struct KatanaInternalParser* parser,
+                              [[maybe_unused]] void* ptr) {
 }
 
 /**
  *  Chunked bump arena
  */
-static const size_t kKatanaArenaDefaultChunkSize = 8192;
+static constexpr size_t kKatanaArenaDefaultChunkSize = 8192;
 
 typedef struct KatanaArenaChunk {
     struct KatanaArenaChunk* next;
@@ -279,16 +287,25 @@ KatanaArena* katana_arena_create(void) {
 }
 
 void* katana_arena_alloc(KatanaArena* arena, size_t size) {
-    const size_t align = alignof(max_align_t);
-    size_t aligned = (size + (align - 1)) & ~(align - 1);
+    constexpr size_t align = alignof(max_align_t);
+    size_t padded;
+    if (ckd_add(&padded, size, align - 1)) {
+        return nullptr;
+    }
+    size_t aligned = padded & ~(align - 1);
     if (aligned == 0) {
         aligned = align;
     }
 
     KatanaArenaChunk* chunk = arena->head;
-    if (nullptr == chunk || chunk->used + aligned > chunk->capacity) {
+    size_t needed;
+    if (nullptr == chunk || ckd_add(&needed, chunk->used, aligned) || needed > chunk->capacity) {
         size_t cap = aligned > kKatanaArenaDefaultChunkSize ? aligned : kKatanaArenaDefaultChunkSize;
-        KatanaArenaChunk* next = malloc(sizeof(KatanaArenaChunk) + cap);
+        size_t total;
+        if (ckd_add(&total, sizeof(KatanaArenaChunk), cap)) {
+            return nullptr;
+        }
+        KatanaArenaChunk* next = malloc(total);
         if (nullptr == next) {
             return nullptr;
         }

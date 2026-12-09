@@ -132,14 +132,14 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
         case KATANA_CSS_DPPX:
         case KATANA_CSS_DPCM:
             length--;
-            /* fallthrough */
+            [[fallthrough]];
         case KATANA_CSS_DEGS:
         case KATANA_CSS_RADS:
         case KATANA_CSS_KHERTZ:
         case KATANA_CSS_REMS:
         case KATANA_CSS_DPI:
             length--;
-            /* fallthrough */
+            [[fallthrough]];
         case KATANA_CSS_MSECS:
         case KATANA_CSS_HERTZ:
         case KATANA_CSS_EMS:
@@ -155,18 +155,18 @@ int katana_tokenize(KATANASTYPE* lval , KATANALTYPE* loc, yyscan_t scanner, Kata
         case KATANA_CSS_VH:
         case KATANA_CSS_FR:
             length--;
-            /* fallthrough */
+            [[fallthrough]];
         case KATANA_CSS_SECS:
         case KATANA_CSS_PERCENTAGE:
             length--;
-            /* fallthrough */
+            [[fallthrough]];
         case KATANA_CSS_FLOATTOKEN:
-            lval->number.val = katana_characters_to_double(text, length, NULL);
+            lval->number.val = katana_characters_to_double(text, length, nullptr);
             lval->number.raw.data = text;
             lval->number.raw.length = len;
             break;
         case KATANA_CSS_INTEGER:
-            lval->number.val = (int)katana_characters_to_double(text, length, NULL);
+            lval->number.val = (int)katana_characters_to_double(text, length, nullptr);
             lval->number.raw.data = text;
             lval->number.raw.length = len;
 
@@ -195,7 +195,7 @@ static inline char* katana_normalize_text(yy_size_t* length, char *origin_text, 
     switch ( tok ) {
         case KATANA_CSS_STRING:
             l--;
-            /* nobreak */
+            [[fallthrough]];
         case KATANA_CSS_HEX:
         case KATANA_CSS_IDSEL:
             start++;
