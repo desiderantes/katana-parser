@@ -51,10 +51,8 @@
 
 #define KATANA_TOKEN(x) katana_tokenize(yylval, yylloc, yyscanner, parser, x); return (x);
 
-#define YY_USER_ACTION /*yylloc->filename = filename;*/ \
-        yylloc->first_line = yylloc->last_line = yylineno; \
-        yylloc->first_column = yycolumn; yylloc->last_column = yycolumn+(int)yyleng-1; \
-        yycolumn += (int)yyleng;
+#define YY_USER_ACTION \
+        yycolumn = katana_update_location(parser, yylloc, yytext, (size_t) yyleng, yycolumn, yylineno);
 %}
 
 %s mediaquery
@@ -66,8 +64,8 @@ unicode         \\{h}{1,6}[ \t\r\n\f]?
 escape          {unicode}|\\[ -~\200-\377]
 nmstart         [_a-z]|{nonascii}|{escape}
 nmchar          [_a-z0-9-]|{nonascii}|{escape}
-string1         \"([\t !#$%&(-~]|\\{nl}|\'|{nonascii}|{escape})*\"
-string2         \'([\t !#$%&(-~]|\\{nl}|\"|{nonascii}|{escape})*\'
+string1         \"([^\x00\n\r\f\\"]|\\{nl}|{escape})*\"
+string2         \'([^\x00\n\r\f\\']|\\{nl}|{escape})*\'
 hexcolor        {h}{3}|{h}{4}|{h}{6}|{h}{8}
 
 ident           (--|-?{nmstart}){nmchar}*
@@ -179,9 +177,10 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 U\+{range}                      {KATANA_TOKEN(KATANA_CSS_UNICODERANGE)}
 U\+{h}{1,6}-{h}{1,6}            {KATANA_TOKEN(KATANA_CSS_UNICODERANGE)}
 
-<mediaquery>"{"                 |
-<mediaquery>";"                 {BEGIN(INITIAL); KATANA_TOKEN(*yytext)}
-.                               {KATANA_TOKEN(*yytext)}
+<mediaquery,supports>"{"        |
+<mediaquery,supports>";"        {BEGIN(INITIAL); KATANA_TOKEN(*yytext)}
+\x00                            {KATANA_TOKEN(KATANA_CSS_INVALIDDIMEN)}
+.                               {KATANA_TOKEN((unsigned char) *yytext)}
 
 %%
 

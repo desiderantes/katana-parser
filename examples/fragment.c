@@ -45,6 +45,7 @@ void help() {
     printf("      5:Value\n");
     printf("      6:Selector\n");
     printf("      7:DeclarationList\n");
+    printf("      8:Declaration\n");
 }
 
 // export PKG_CONFIG_PATH=/usr/share/pkgconfig:/usr/lib/pkgconfig:/usr/local/lib/pkgconfig
@@ -59,9 +60,11 @@ int main(int argc, const char * argv[]) {
     }
     
     const char * s = argv[1]; // "@import url(xxx);";
-    int m = (const char)*argv[2] - '0';
-    if ( m < 0 || m > 7 )
+    if (argv[2][0] < '0' || argv[2][0] > '8' || argv[2][1] != '\0') {
         help();
+        return 1;
+    }
+    KatanaParserMode m = (KatanaParserMode)(argv[2][0] - '0');
     StopWatchBegin(KatanaParseFile);
     KatanaOutput* output = katana_parse(s, strlen(s), m);
     StopWatchEnd(KatanaParseFile);

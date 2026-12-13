@@ -51,8 +51,6 @@ extern "C" {
 
 #define KATANA_ERROR_MESSAGE_SIZE 100
 
-typedef struct KatanaArena KatanaArena;
-
 typedef enum : uint8_t {
     KatanaRuleUnknown = 0,
     KatanaRuleStyle,
@@ -393,7 +391,7 @@ typedef struct {
 } KatanaSelectorRareData;
 
 typedef struct KatanaSelector {
-    size_t specificity;
+    unsigned specificity;
     KatanaSelectorMatch match;
     KatanaPseudoType pseudo;
     KatanaSelectorRelation relation;
@@ -439,17 +437,6 @@ typedef struct KatanaValue {
     KatanaValueUnit unit;
     const char *raw;
 } KatanaValue;
-
-/**
- * The `@charset` at-rule.
- */
-typedef struct {
-    KatanaRule base;
-    /**
-     * The encoding information
-     */
-    const char *encoding;
-} KatanaCharsetRule;
 
 typedef struct {
     KatanaErrorType type;
@@ -511,7 +498,6 @@ typedef struct KatanaInternalOutput {
     KatanaParserMode mode;
     KatanaArray /* KatanaError */ errors;
     KatanaArray /* KatanaComment */ comments;
-    KatanaArena *_arena;
 } KatanaOutput;
 
 /**

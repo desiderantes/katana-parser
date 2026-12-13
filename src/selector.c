@@ -29,9 +29,6 @@
 #include <assert.h>
 #include <strings.h>
 
-#undef assert
-#define assert(x)
-
 // Refs:
 // http://www.w3.org/TR/css3-selectors/
 //
@@ -277,12 +274,16 @@ static KatanaParserString *katana_build_relation_selector_string (KatanaParser *
 
 KatanaParserString *
 katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, KatanaParserString *next) {
+    if (nullptr == selector)
+        return nullptr;
+
     KatanaParserString *string = katana_parser_allocate(parser, sizeof(KatanaParserString));
     katana_string_init(parser, string);
 
     bool tag_is_implicit = true;
 
-    if (selector->match == KatanaSelectorMatchTag && tag_is_implicit) {
+    if (selector->match == KatanaSelectorMatchTag && tag_is_implicit &&
+        nullptr != selector->tag && nullptr != selector->tag->local) {
         if (nullptr == selector->tag->prefix)
             katana_string_append_characters(parser, selector->tag->local, string);
         else {
@@ -297,13 +298,16 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
     while (true) {
         if (cs->match == KatanaSelectorMatchId) {
             katana_string_append_characters(parser, "#", string);
-            katana_string_append_characters(parser, cs->data->value, string);
+            if (nullptr != cs->data && nullptr != cs->data->value)
+                katana_string_append_characters(parser, cs->data->value, string);
         } else if (cs->match == KatanaSelectorMatchClass) {
             katana_string_append_characters(parser, ".", string);
-            katana_string_append_characters(parser, cs->data->value, string);
+            if (nullptr != cs->data && nullptr != cs->data->value)
+                katana_string_append_characters(parser, cs->data->value, string);
         } else if (cs->match == KatanaSelectorMatchPseudoClass || cs->match == KatanaSelectorMatchPagePseudoClass) {
             katana_string_append_characters(parser, ":", string);
-            katana_string_append_characters(parser, cs->data->value, string);
+            if (nullptr != cs->data && nullptr != cs->data->value)
+                katana_string_append_characters(parser, cs->data->value, string);
 
             switch (cs->pseudo) {
                 case KatanaPseudoAny:
@@ -312,13 +316,15 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
                 case KatanaPseudoNot:
                 case KatanaPseudoHost:
                 case KatanaPseudoHostContext: {
-                    if (cs->data->selectors) {
+                    if (nullptr != cs->data && nullptr != cs->data->selectors) {
                         KatanaArray *sels = cs->data->selectors;
                         for (size_t i = 0; i < sels->length; i++) {
                             KatanaParserString *str = katana_selector_to_string(parser, sels->data[i], nullptr);
-                            katana_string_append_string(parser, str, string);
-                            katana_parser_deallocate(parser, (void *) str->data);
-                            katana_parser_deallocate(parser, (void *) str);
+                            if (nullptr != str) {
+                                katana_string_append_string(parser, str, string);
+                                katana_parser_deallocate(parser, (void *) str->data);
+                                katana_parser_deallocate(parser, (void *) str);
+                            }
                             if (i != sels->length - 1) {
                                 katana_string_append_characters(parser, ", ", string);
                             }
@@ -332,7 +338,8 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
                 case KatanaPseudoNthLastChild:
                 case KatanaPseudoNthOfType:
                 case KatanaPseudoNthLastOfType: {
-                    katana_string_append_characters(parser, cs->data->argument, string);
+                    if (nullptr != cs->data && nullptr != cs->data->argument)
+                        katana_string_append_characters(parser, cs->data->argument, string);
                     katana_string_append_characters(parser, ")", string);
                 }
                 break;
@@ -341,14 +348,16 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
             }
         } else if (cs->match == KatanaSelectorMatchPseudoElement) {
             katana_string_append_characters(parser, "::", string);
-            katana_string_append_characters(parser, cs->data->value, string);
-        } else if (katana_selector_is_attribute(cs)) {
+            if (nullptr != cs->data && nullptr != cs->data->value)
+                katana_string_append_characters(parser, cs->data->value, string);
+        } else if (katana_selector_is_attribute(cs) && nullptr != cs->data && nullptr != cs->data->attribute) {
             katana_string_append_characters(parser, "[", string);
             if (nullptr != cs->data->attribute->prefix) {
                 katana_string_append_characters(parser, cs->data->attribute->prefix, string);
                 katana_string_append_characters(parser, "|", string);
             }
-            katana_string_append_characters(parser, cs->data->attribute->local, string);
+            if (nullptr != cs->data->attribute->local)
+                katana_string_append_characters(parser, cs->data->attribute->local, string);
             switch (cs->match) {
                 case KatanaSelectorMatchAttributeExact:
                     katana_string_append_characters(parser, "=", string);
@@ -376,7 +385,8 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
             }
             if (cs->match != KatanaSelectorMatchAttributeSet) {
                 katana_string_append_characters(parser, "\"", string);
-                katana_string_append_characters(parser, cs->data->value, string);
+                if (nullptr != cs->data->value)
+                    katana_string_append_characters(parser, cs->data->value, string);
                 katana_string_append_characters(parser, "\"", string);
                 if (cs->data->bits.attributeMatchType == KatanaAttributeMatchTypeCaseInsensitive)
                     katana_string_append_characters(parser, " i", string);
@@ -424,6 +434,10 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
 }
 
 static unsigned calc_specificity_for_one_selector (const KatanaSelector *selector) {
+    if (nullptr == selector) {
+        return 0;
+    }
+
     switch (selector->match) {
         case KatanaSelectorMatchId:
             return 0x10000;
@@ -456,7 +470,9 @@ static unsigned calc_specificity_for_one_selector (const KatanaSelector *selecto
             return 0x100;
 
         case KatanaSelectorMatchTag:
-            return !strcasecmp(selector->tag->local, "*") ? 0 : 1;
+            if (nullptr == selector->tag || nullptr == selector->tag->local)
+                return 0;
+            return strcasecmp(selector->tag->local, "*") != 0 ? 1 : 0;
         case KatanaSelectorMatchUnknown:
         case KatanaSelectorMatchPagePseudoClass:
             return 0;
@@ -628,7 +644,7 @@ static const KatanaNameToPseudoStruct *lower_bound (const KatanaNameToPseudoStru
         it = first;
         step = count / 2;
         it += step;
-        if (strncmp(it->string, key, strlen(key)) < 0) {
+        if (strcasecmp(it->string, key) < 0) {
             first = ++it;
             count -= step + 1;
         } else count = step;

@@ -38,6 +38,8 @@ extern "C" {
 
 int katana_tokenize (KATANASTYPE *lval, KATANALTYPE *loc, yyscan_t scanner, KatanaParser *parser, int tok);
 
+int katana_update_location (KatanaParser *parser, KATANALTYPE *loc, const char *text, size_t len, int column, int lineno);
+
 #ifdef __cplusplus
 }
 #endif

@@ -25,6 +25,7 @@
  */
 
 #include <assert.h>
+#include <stdckdint.h>
 
 #include "tokenizer.h"
 #include "katana.tab.h"
@@ -32,8 +33,49 @@
 #include "parser.h"
 #include "foundation.h"
 
-#undef assert
-#define assert(x)
+int katana_update_location (KatanaParser *parser,
+                            KATANALTYPE *loc,
+                            const char *text,
+                            size_t len,
+                            int column,
+                            int lineno) {
+    int cur_line;
+    int cur_col;
+    if (nullptr != parser && parser->cursor_line > 0) {
+        cur_line = parser->cursor_line;
+        cur_col = parser->cursor_column;
+    } else {
+        int newlines = 0;
+        for (size_t i = 0; i < len; ++i) {
+            if (text[i] == '\n') {
+                ++newlines;
+            }
+        }
+        cur_line = newlines > 0 ? lineno - newlines : lineno;
+        cur_col = newlines > 0 ? 1 : (column > 0 ? column : 1);
+    }
+
+    loc->first_line = cur_line;
+    loc->first_column = cur_col;
+    loc->last_line = cur_line;
+    loc->last_column = cur_col;
+    for (size_t i = 0; i < len; ++i) {
+        loc->last_line = cur_line;
+        loc->last_column = cur_col;
+        if (text[i] == '\n') {
+            ++cur_line;
+            cur_col = 1;
+        } else {
+            ++cur_col;
+        }
+    }
+
+    if (nullptr != parser && parser->cursor_line > 0) {
+        parser->cursor_line = cur_line;
+        parser->cursor_column = cur_col;
+    }
+    return cur_col;
+}
 
 static inline double katana_characters_to_double (const char *data, size_t length, bool *ok);
 
@@ -166,7 +208,7 @@ int katana_tokenize (KATANASTYPE *lval, KATANALTYPE *loc, yyscan_t scanner, Kata
             lval->number.raw.length = len;
             break;
         case KATANA_CSS_INTEGER:
-            lval->number.val = (int) katana_characters_to_double(text, length, nullptr);
+            lval->number.val = katana_characters_to_double(text, length, nullptr);
             lval->number.raw.data = text;
             lval->number.raw.length = len;
 
@@ -204,8 +246,10 @@ static inline char *katana_normalize_text (yy_size_t *length, char *origin_text,
             // "url("{w}{string}{w}")"
             // "url("{w}{url}{w}")"
             // strip "url(" and ")"
-            start += 4;
-            l -= 5;
+            if (l >= 5) {
+                start += 4;
+                l -= 5;
+            }
             // strip {w}
             while (l && katana_is_html_space(*start)) {
                 ++start;
@@ -213,8 +257,7 @@ static inline char *katana_normalize_text (yy_size_t *length, char *origin_text,
             }
             while (l && katana_is_html_space(start[l - 1]))
                 --l;
-            if (l && (*start == '"' || *start == '\'')) {
-                assert(l >= 2 && start[l - 1] == *start);
+            if (l >= 2 && (*start == '"' || *start == '\'') && start[l - 1] == *start) {
                 ++start;
                 l -= 2;
             }
@@ -235,7 +278,18 @@ double katana_characters_to_double (const char *data, size_t length, bool *ok) {
     }
 
     char stack_buf[64];
-    char *bytes = (length < sizeof(stack_buf)) ? stack_buf : malloc(length + 1);
+    size_t alloc_len;
+    if (ckd_add(&alloc_len, length, 1)) {
+        if (ok)
+            *ok = false;
+        return 0.0;
+    }
+    char *bytes = (length < sizeof(stack_buf)) ? stack_buf : malloc(alloc_len);
+    if (nullptr == bytes) {
+        if (ok)
+            *ok = false;
+        return 0.0;
+    }
     for (size_t i = 0; i < length; ++i)
         bytes[i] = ((unsigned char) data[i] < 0x7F) ? data[i] : '?';
     bytes[length] = '\0';

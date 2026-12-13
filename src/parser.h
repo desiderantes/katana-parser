@@ -46,6 +46,7 @@ struct KatanaInternalOutput;
 typedef struct KatanaInternalParser {
     // Chunked bump arena owned by output.
     KatanaArena *arena;
+    KatanaArena *scratch;
 
     // Output for the parse.
     struct KatanaInternalOutput *output;
@@ -61,6 +62,8 @@ typedef struct KatanaInternalParser {
 #endif // #if KATANA_PARSER_DEBUG
 
     KatanaSourcePosition *position;
+    int cursor_line;
+    int cursor_column;
     KatanaParserString default_namespace;
 } KatanaParser;
 
@@ -87,7 +90,6 @@ KatanaKeyframe *katana_new_keyframe(KatanaParser * parser, KatanaArray * selecto
 KatanaArray *katana_new_Keyframe_list (KatanaParser *parser);
 
 void katana_keyframe_rule_list_add(KatanaParser * parser, KatanaKeyframe * keyframe, KatanaArray * list);
-void katana_parser_clear_keyframes(KatanaParser * parser, KatanaArray * keyframes);
 
 
 void katana_set_charset(KatanaParser * parser, KatanaParserString * charset);
@@ -123,6 +125,7 @@ void katana_value_list_steal_values(KatanaParser * parser, KatanaArray * values,
 
 
 KatanaRule *katana_new_media_rule(KatanaParser * parser, KatanaArray * medias, KatanaArray * rules);
+KatanaRule *katana_new_supports_rule(KatanaParser * parser);
 
 
 KatanaArray *katana_new_media_list (KatanaParser *parser);
@@ -153,23 +156,13 @@ KatanaRule *katana_new_style_rule(KatanaParser * parser, KatanaArray * selectors
 KatanaRule *katana_new_unknown_rule(KatanaParser * parser, KatanaParserString * name);
 
 
-void katana_start_declaration (KatanaParser *parser);
-
-void katana_end_declaration (KatanaParser *parser, bool flag, bool ended);
-
-void katana_set_current_declaration(KatanaParser * parser, KatanaParserString * tag);
-
 bool katana_new_declaration (KatanaParser *parser, KatanaParserString *name, bool important, KatanaArray *values);
 
 void katana_parser_clear_declarations (KatanaParser *parser);
 
 
-void katana_start_selector (KatanaParser *parser);
-
-void katana_end_selector (KatanaParser *parser);
-
-KatanaQualifiedName *katana_new_qualified_name(KatanaParser * parser, KatanaParserString * prefix,
-                                               KatanaParserString * localName, KatanaParserString * uri);
+KatanaQualifiedName *katana_new_qualified_name(KatanaParser * parser, const KatanaParserString * prefix,
+                                               const KatanaParserString * localName, const KatanaParserString * uri);
 
 KatanaSelector *katana_new_selector (KatanaParser *parser);
 
@@ -188,14 +181,7 @@ void katana_selector_append (KatanaParser *parser, KatanaSelector *selector, Kat
 void katana_selector_insert (KatanaParser *parser, KatanaSelector *selector, KatanaSelector *new_selector,
                              KatanaSelectorRelation before, KatanaSelectorRelation after);
 
-void katana_selector_prepend_with_element_name(KatanaParser * parser, KatanaSelector * selector,
-                                               KatanaParserString * tag);
-
 KatanaArray *katana_new_selector_list (KatanaParser *parser);
-
-KatanaArray *katana_reusable_selector_list (KatanaParser *parser);
-
-void katana_selector_list_shink (KatanaParser *parser, int capacity, KatanaArray *list);
 
 void katana_selector_list_add(KatanaParser * parser, KatanaSelector * selector, KatanaArray * list);
 
@@ -205,7 +191,8 @@ void katana_selector_set_argument(KatanaParser * parser, KatanaSelector * select
 void katana_selector_set_argument_with_number (KatanaParser *parser, KatanaSelector *selector, int sign,
                                                KatanaParserNumber *value);
 
-bool katana_parse_attribute_match_type(KatanaParser * parser, KatanaAttributeMatchType, KatanaParserString * attr);
+bool katana_parse_attribute_match_type(KatanaParser * parser, KatanaAttributeMatchType * type,
+                                         const KatanaParserString * attr);
 
 bool katana_selector_is_simple(KatanaParser * parser, KatanaSelector * selector);
 void katana_selector_extract_pseudo_type(KatanaSelector * selector);
@@ -213,21 +200,8 @@ void katana_selector_extract_pseudo_type(KatanaSelector * selector);
 
 void katana_add_rule(KatanaParser * parser, KatanaRule * rule);
 
-void katana_start_rule (KatanaParser *parser);
-
-void katana_end_rule (KatanaParser *parser, bool ended);
-
-void katana_start_rule_header (KatanaParser *parser, KatanaRuleType type);
-
-void katana_end_rule_header (KatanaParser *parser);
-
-void katana_end_invalid_rule_header (KatanaParser *parser);
-
-void katana_start_rule_body (KatanaParser *parser);
-
 
 bool katana_string_is_function(KatanaParserString * string);
-void katana_string_clear(KatanaParser * parser, KatanaParserString * string);
 
 
 void katana_parse_internal_rule(KatanaParser * parser, KatanaRule * e);
@@ -255,9 +229,6 @@ KatanaSourcePosition *katana_parser_current_location(KatanaParser * parser, KATA
 
 // Log
 void katana_parser_log (KatanaParser *parser, const char *format, ...);
-
-// Error
-void katana_parser_resume_error_logging ();
 
 void katana_parser_report_error (KatanaParser *parser, KatanaSourcePosition *pos, const char *, ...);
 

@@ -36,6 +36,8 @@ extern "C" {
 
 #include "katana.h"
 
+typedef struct KatanaArena KatanaArena;
+
 struct KatanaInternalParser;
 
 /**
@@ -62,6 +64,13 @@ void katana_string_to_lowercase (struct KatanaInternalParser *parser, KatanaPars
 
 // Initializes a new KatanaParserString.
 void katana_string_init (struct KatanaInternalParser *parser, KatanaParserString *output);
+
+// Appends a bounded slice or single character onto the end of the KatanaParserString.
+void katana_string_append_len (struct KatanaInternalParser *parser,
+                               const char *str,
+                               size_t len,
+                               KatanaParserString *output);
+void katana_string_append_char (struct KatanaInternalParser *parser, char c, KatanaParserString *output);
 
 // Appends some characters onto the end of the KatanaParserString.
 void katana_string_append_characters (struct KatanaInternalParser *parser, const char *str, KatanaParserString *output);

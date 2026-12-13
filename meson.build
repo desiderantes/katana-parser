@@ -54,7 +54,7 @@ else
   )
 endif
 
-katana_c_args = host_machine.system() != 'windows' ? ['-D_POSIX_C_SOURCE=200809L'] : []
+katana_c_args = (host_machine.system() != 'windows' ? ['-D_POSIX_C_SOURCE=200809L'] : []) + ['-DKATANA_BUILDING']
 
 is_subproj = meson.is_subproject()
 
