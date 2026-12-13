@@ -119,7 +119,7 @@ KatanaArray *katana_new_value_list (KatanaParser *parser);
 
 void katana_value_list_add(KatanaParser * parser, KatanaValue * value, KatanaArray * list);
 
-void katana_value_list_insert (KatanaParser *parser, KatanaValue *value, int index, KatanaArray *list);
+void katana_value_list_insert (KatanaParser *parser, KatanaValue *value, size_t index, KatanaArray *list);
 
 void katana_value_list_steal_values(KatanaParser * parser, KatanaArray * values, KatanaArray * list);
 
@@ -157,8 +157,6 @@ KatanaRule *katana_new_unknown_rule(KatanaParser * parser, KatanaParserString * 
 
 
 bool katana_new_declaration (KatanaParser *parser, KatanaParserString *name, bool important, KatanaArray *values);
-
-void katana_parser_clear_declarations (KatanaParser *parser);
 
 
 KatanaQualifiedName *katana_new_qualified_name(KatanaParser * parser, const KatanaParserString * prefix,

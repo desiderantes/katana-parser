@@ -73,7 +73,7 @@ name            {nmchar}+
 num             [0-9]+|[0-9]*"."[0-9]+
 intnum          [0-9]+
 string          {string1}|{string2}
-url             ([!#$%&*-~]|{nonascii}|{escape})*
+url             ([^\x00-\x20"'()\\\x7f]|{escape})*
 w               [ \t\r\n\f]*
 nl              \n|\r\n|\r|\f
 range           \?{1,6}|{h}(\?{0,5}|{h}(\?{0,4}|{h}(\?{0,3}|{h}(\?{0,2}|{h}(\??|{h})))))
@@ -82,6 +82,7 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 %%
 
 \/\*[^*]*\*+([^/*][^*]*\*+)*\/  { katana_record_comment(parser, yytext, (size_t)yyleng, yylloc); }
+\/\*[^*]*(\*+[^/*][^*]*)*\**    { katana_record_comment(parser, yytext, (size_t)yyleng, yylloc); }
 
 [ \t\r\n\f]+                    {KATANA_TOKEN(KATANA_CSS_WHITESPACE)}
 
@@ -157,7 +158,7 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 {num}fr                         {KATANA_TOKEN(KATANA_CSS_FR)}
 {num}{ident}                    {KATANA_TOKEN(KATANA_CSS_DIMEN)}
 {num}{ident}\+                  {KATANA_TOKEN(KATANA_CSS_INVALIDDIMEN)}
-{num}%+                         {KATANA_TOKEN(KATANA_CSS_PERCENTAGE)}
+{num}%                          {KATANA_TOKEN(KATANA_CSS_PERCENTAGE)}
 {intnum}                        {KATANA_TOKEN(KATANA_CSS_INTEGER)}
 {num}                           {KATANA_TOKEN(KATANA_CSS_FLOATTOKEN)}
 

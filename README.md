@@ -59,17 +59,19 @@ See the pkg-config man page for more info.
 Basic Usage
 ===========
 
-Within your program, you need to include "katana.h" and then issue a call to `katana_parse`:
+Within your program, include `"katana.h"` and parse either a bounded buffer with `katana_parse` or a NUL-terminated string with `katana_parse_string`:
 
-```C
+```c
+#include <string.h>
 #include "katana.h"
 
-int main() {
-  const char* css = "selector { property: value }";
-  KatanaOutput* output = katana_parse(css, strlen(css), KatanaParserModeStylesheet);
-  // Do stuff with output, eg. print the input style
+int main(void) {
+  const char *css = "selector { property: value; }";
+  KatanaOutput *output = katana_parse(css, strlen(css), KatanaParserModeStylesheet);
+  // Print formatted output to stdout (or use katana_dump_output_to_file for any FILE *)
   katana_dump_output(output);
   katana_destroy_output(output);
+  return 0;
 }
 ```
 

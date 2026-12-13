@@ -50,7 +50,7 @@ static bool hex4 (const char *p, uint32_t *out) {
     uint32_t v = 0;
     for (int i = 0; i < 4; i++) {
         unsigned char c = (unsigned char) p[i];
-        v <<= 4;
+        v <<= 4u;
         if (c >= '0' && c <= '9') v |= (uint32_t)(c - '0');
         else if (c >= 'a' && c <= 'f') v |= (uint32_t)(c - 'a' + 10);
         else if (c >= 'A' && c <= 'F') v |= (uint32_t)(c - 'A' + 10);
@@ -60,26 +60,32 @@ static bool hex4 (const char *p, uint32_t *out) {
     return true;
 }
 
-static void append_utf8 (char **buf, size_t *len, size_t *cap, uint32_t cp) {
+static bool append_utf8 (char **buf, size_t *len, size_t *cap, uint32_t cp) {
     if (*len + 5 > *cap) {
-        *cap = (*cap == 0) ? 64 : (*cap * 2);
-        *buf = realloc(*buf, *cap);
+        size_t new_cap = (*cap == 0) ? 64 : (*cap * 2);
+        char *grown = realloc(*buf, new_cap);
+        if (!grown) {
+            return false;
+        }
+        *buf = grown;
+        *cap = new_cap;
     }
-    if (cp <= 0x7F) {
+    if (cp <= 0x7Fu) {
         (*buf)[(*len)++] = (char) cp;
-    } else if (cp <= 0x7FF) {
-        (*buf)[(*len)++] = (char) (0xC0 | (cp >> 6));
-        (*buf)[(*len)++] = (char) (0x80 | (cp & 0x3F));
-    } else if (cp <= 0xFFFF) {
-        (*buf)[(*len)++] = (char) (0xE0 | (cp >> 12));
-        (*buf)[(*len)++] = (char) (0x80 | ((cp >> 6) & 0x3F));
-        (*buf)[(*len)++] = (char) (0x80 | (cp & 0x3F));
+    } else if (cp <= 0x7FFu) {
+        (*buf)[(*len)++] = (char) (0xC0u | (cp >> 6u));
+        (*buf)[(*len)++] = (char) (0x80u | (cp & 0x3Fu));
+    } else if (cp <= 0xFFFFu) {
+        (*buf)[(*len)++] = (char) (0xE0u | (cp >> 12u));
+        (*buf)[(*len)++] = (char) (0x80u | ((cp >> 6u) & 0x3Fu));
+        (*buf)[(*len)++] = (char) (0x80u | (cp & 0x3Fu));
     } else {
-        (*buf)[(*len)++] = (char) (0xF0 | (cp >> 18));
-        (*buf)[(*len)++] = (char) (0x80 | ((cp >> 12) & 0x3F));
-        (*buf)[(*len)++] = (char) (0x80 | ((cp >> 6) & 0x3F));
-        (*buf)[(*len)++] = (char) (0x80 | (cp & 0x3F));
+        (*buf)[(*len)++] = (char) (0xF0u | (cp >> 18u));
+        (*buf)[(*len)++] = (char) (0x80u | ((cp >> 12u) & 0x3Fu));
+        (*buf)[(*len)++] = (char) (0x80u | ((cp >> 6u) & 0x3Fu));
+        (*buf)[(*len)++] = (char) (0x80u | (cp & 0x3Fu));
     }
+    return true;
 }
 
 static char *parse_json_string (Json *j, size_t *out_len) {
@@ -87,51 +93,63 @@ static char *parse_json_string (Json *j, size_t *out_len) {
     if (j->pos >= j->len || j->s[j->pos] != '"') return nullptr;
     j->pos++;
 
-    char *buf = malloc(64);
     size_t len = 0, cap = 64;
+    char *buf = malloc(cap);
+    if (!buf) return nullptr;
 
     while (j->pos < j->len && j->s[j->pos] != '"') {
         unsigned char c = (unsigned char) j->s[j->pos++];
         if (c == '\\' && j->pos < j->len) {
             char esc = j->s[j->pos++];
+            bool ok = true;
             switch (esc) {
                 case '"':
                 case '\\':
-                case '/': append_utf8(&buf, &len, &cap, (unsigned char) esc);
+                case '/': ok = append_utf8(&buf, &len, &cap, (unsigned char) esc);
                     break;
-                case 'b': append_utf8(&buf, &len, &cap, '\b');
+                case 'b': ok = append_utf8(&buf, &len, &cap, '\b');
                     break;
-                case 'f': append_utf8(&buf, &len, &cap, '\f');
+                case 'f': ok = append_utf8(&buf, &len, &cap, '\f');
                     break;
-                case 'n': append_utf8(&buf, &len, &cap, '\n');
+                case 'n': ok = append_utf8(&buf, &len, &cap, '\n');
                     break;
-                case 'r': append_utf8(&buf, &len, &cap, '\r');
+                case 'r': ok = append_utf8(&buf, &len, &cap, '\r');
                     break;
-                case 't': append_utf8(&buf, &len, &cap, '\t');
+                case 't': ok = append_utf8(&buf, &len, &cap, '\t');
                     break;
                 case 'u': {
                     uint32_t cp = 0;
                     if (j->pos + 4 <= j->len && hex4(j->s + j->pos, &cp)) {
                         j->pos += 4;
-                        if (cp >= 0xD800 && cp <= 0xDBFF &&
+                        if (cp >= 0xD800u && cp <= 0xDBFFu &&
                             j->pos + 6 <= j->len && j->s[j->pos] == '\\' && j->s[j->pos + 1] == 'u') {
                             uint32_t low = 0;
-                            if (hex4(j->s + j->pos + 2, &low) && low >= 0xDC00 && low <= 0xDFFF) {
+                            if (hex4(j->s + j->pos + 2, &low) && low >= 0xDC00u && low <= 0xDFFFu) {
                                 j->pos += 6;
-                                cp = 0x10000 + (((cp - 0xD800) << 10) | (low - 0xDC00));
+                                cp = 0x10000u + (((cp - 0xD800u) << 10u) | (low - 0xDC00u));
                             }
                         }
-                        append_utf8(&buf, &len, &cap, cp);
+                        ok = append_utf8(&buf, &len, &cap, cp);
                     }
                     break;
                 }
-                default: append_utf8(&buf, &len, &cap, (unsigned char) esc);
+                default: ok = append_utf8(&buf, &len, &cap, (unsigned char) esc);
                     break;
+            }
+            if (!ok) {
+                free(buf);
+                return nullptr;
             }
         } else {
             if (len + 2 > cap) {
-                cap *= 2;
-                buf = realloc(buf, cap);
+                size_t new_cap = cap * 2;
+                char *grown = realloc(buf, new_cap);
+                if (!grown) {
+                    free(buf);
+                    return nullptr;
+                }
+                buf = grown;
+                cap = new_cap;
             }
             buf[len++] = (char) c;
         }
@@ -234,10 +252,10 @@ static int parse_expected_count (Json *j) {
     return count;
 }
 
-static unsigned int actual_count (const KatanaOutput *out, KatanaParserMode mode) {
+static size_t actual_count (const KatanaOutput *out, KatanaParserMode mode) {
     switch (mode) {
         case KatanaParserModeStylesheet:
-            return out->stylesheet ? (out->stylesheet->rules.length + out->stylesheet->imports.length) : 0;
+            return out->stylesheet ? (out->stylesheet->rules.length + out->stylesheet->imports.length) : 0u;
         case KatanaParserModeRule:
             return out->rule ? 1u : 0u;
         case KatanaParserModeDeclarationList:
@@ -246,25 +264,50 @@ static unsigned int actual_count (const KatanaOutput *out, KatanaParserMode mode
         case KatanaParserModeDeclaration:
             return out->declaration ? 1u : 0u;
         default:
-            return 0;
+            return 0u;
     }
 }
 
 static char *read_file (const char *path, size_t *out_len) {
     FILE *f = fopen(path, "rb");
     if (!f) return nullptr;
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    if (sz < 0) {
+    size_t cap = 4096;
+    size_t len = 0;
+    char *buf = malloc(cap);
+    if (!buf) {
         fclose(f);
         return nullptr;
     }
-    fseek(f, 0, SEEK_SET);
-    char *buf = malloc((size_t) sz + 1);
-    size_t n = fread(buf, 1, (size_t) sz, f);
-    buf[n] = '\0';
+    for (;;) {
+        size_t avail = cap - 1 - len;
+        size_t chunk = fread(buf + len, 1, avail, f);
+        len += chunk;
+        if (chunk < avail) {
+            if (ferror(f)) {
+                free(buf);
+                fclose(f);
+                return nullptr;
+            }
+            break;
+        }
+        if (cap > (size_t) (64 * 1024 * 1024)) {
+            free(buf);
+            fclose(f);
+            return nullptr;
+        }
+        size_t new_cap = cap * 2;
+        char *grown = realloc(buf, new_cap);
+        if (!grown) {
+            free(buf);
+            fclose(f);
+            return nullptr;
+        }
+        buf = grown;
+        cap = new_cap;
+    }
+    buf[len] = '\0';
     fclose(f);
-    *out_len = n;
+    *out_len = len;
     return buf;
 }
 
@@ -346,7 +389,7 @@ int main (int argc, char **argv) {
                 if (summary) fclose(summary);
                 return 1;
             }
-            if ((int) actual_count(out, kSuites[si].mode) == exp) {
+            if (exp >= 0 && actual_count(out, kSuites[si].mode) == (size_t) exp) {
                 matched++;
             }
             katana_destroy_output(out);

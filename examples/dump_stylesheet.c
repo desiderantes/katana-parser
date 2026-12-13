@@ -34,24 +34,25 @@
 #define StopWatchEnd(begin) struct timespec t2; timespec_get(&t2, TIME_UTC); \
     printf("<" #begin "> costs %ldms.\n", (t2.tv_sec - t1.tv_sec) * 1000L + (t2.tv_nsec - t1.tv_nsec) / 1000000L);
 
-void dump_stylesheet(const char* filename) {
+static int dump_stylesheet(const char* filename) {
     FILE* fp = fopen(filename, "r");
     if (!fp) {
         printf("File %s not found!\n", filename);
-        exit(0);
+        return 1;
     }
     StopWatchBegin(KatanaParseFile);
     KatanaOutput* output = katana_parse_in(fp);
+    fclose(fp);
     StopWatchEnd(KatanaParseFile);
     katana_dump_output(output);
     katana_destroy_output(output);
+    return 0;
 }
 
 int main(int argc, const char * argv[]) {
     if (argc != 2) {
         printf("Usage: css_dump <CSS filename>.\n");
-        exit(0);
+        return 1;
     }
-    dump_stylesheet(argv[1]);
-    return 0;
+    return dump_stylesheet(argv[1]);
 }

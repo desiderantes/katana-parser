@@ -27,7 +27,6 @@
 #include "selector.h"
 #include <string.h>
 #include <assert.h>
-#include <strings.h>
 
 // Refs:
 // http://www.w3.org/TR/css3-selectors/
@@ -35,7 +34,7 @@
 
 static KatanaPseudoType name_to_pseudo_type (const char *name, bool hasArguments);
 
-bool katana_selector_crosses_tree_scopes (const KatanaSelector *selector) {
+bool katana_selector_crosses_tree_scopes ([[maybe_unused]] const KatanaSelector *selector) {
     // TODO: To be supported
     return false;
 }
@@ -350,6 +349,21 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
             katana_string_append_characters(parser, "::", string);
             if (nullptr != cs->data && nullptr != cs->data->value)
                 katana_string_append_characters(parser, cs->data->value, string);
+            if (cs->pseudo == KatanaPseudoCue && nullptr != cs->data && nullptr != cs->data->selectors) {
+                KatanaArray *sels = cs->data->selectors;
+                for (size_t i = 0; i < sels->length; i++) {
+                    KatanaParserString *str = katana_selector_to_string(parser, sels->data[i], nullptr);
+                    if (nullptr != str) {
+                        katana_string_append_string(parser, str, string);
+                        katana_parser_deallocate(parser, (void *) str->data);
+                        katana_parser_deallocate(parser, (void *) str);
+                    }
+                    if (i != sels->length - 1) {
+                        katana_string_append_characters(parser, ", ", string);
+                    }
+                }
+                katana_string_append_characters(parser, ")", string);
+            }
         } else if (katana_selector_is_attribute(cs) && nullptr != cs->data && nullptr != cs->data->attribute) {
             katana_string_append_characters(parser, "[", string);
             if (nullptr != cs->data->attribute->prefix) {
@@ -472,7 +486,7 @@ static unsigned calc_specificity_for_one_selector (const KatanaSelector *selecto
         case KatanaSelectorMatchTag:
             if (nullptr == selector->tag || nullptr == selector->tag->local)
                 return 0;
-            return strcasecmp(selector->tag->local, "*") != 0 ? 1 : 0;
+            return katana_ascii_strcasecmp(selector->tag->local, "*") != 0 ? 1 : 0;
         case KatanaSelectorMatchUnknown:
         case KatanaSelectorMatchPagePseudoClass:
             return 0;
@@ -518,7 +532,7 @@ typedef struct {
 } KatanaNameToPseudoStruct;
 
 // These tables should be kept sorted.
-const static KatanaNameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
+static const KatanaNameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
     {"-internal-list-box", KatanaPseudoListBox},
     {"-internal-media-controls-cast-button", KatanaPseudoWebKitCustomElement},
     {"-internal-media-controls-overlay-cast-button", KatanaPseudoWebKitCustomElement},
@@ -594,7 +608,7 @@ const static KatanaNameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
     {"window-inactive", KatanaPseudoWindowInactive},
 };
 
-const static KatanaNameToPseudoStruct kPseudoTypeWithArgumentsMap[] = {
+static const KatanaNameToPseudoStruct kPseudoTypeWithArgumentsMap[] = {
     {"-webkit-any(", KatanaPseudoAny},
     {"cue(", KatanaPseudoCue},
     {"host(", KatanaPseudoHost},
@@ -629,7 +643,7 @@ static KatanaPseudoType name_to_pseudo_type (const char *name, bool hasArguments
 
     const KatanaNameToPseudoStruct *match = lower_bound(pseudoTypeMap, count, name);
     if (match == (pseudoTypeMap + count)
-        || 0 != strcasecmp(match->string, name))
+        || 0 != katana_ascii_strcasecmp(match->string, name))
         return KatanaPseudoUnknown;
 
     return match->type;
@@ -644,7 +658,7 @@ static const KatanaNameToPseudoStruct *lower_bound (const KatanaNameToPseudoStru
         it = first;
         step = count / 2;
         it += step;
-        if (strcasecmp(it->string, key) < 0) {
+        if (katana_ascii_strcasecmp(it->string, key) < 0) {
             first = ++it;
             count -= step + 1;
         } else count = step;

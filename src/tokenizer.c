@@ -98,12 +98,18 @@ static char *katana_token_string (int tok);
  *
  *  @return the type of token
  */
-int katana_tokenize (KATANASTYPE *lval, KATANALTYPE *loc, yyscan_t scanner, KatanaParser *parser, int tok) {
+int katana_tokenize (KATANASTYPE *lval,
+                     [[maybe_unused]] KATANALTYPE *loc,
+                     yyscan_t scanner,
+                     [[maybe_unused]] KatanaParser *parser,
+                     int tok) {
     char *origin_text = katanaget_text(scanner);
+    int raw_len = katanaget_leng(scanner);
+    yy_size_t orig_len = raw_len > 0 ? (yy_size_t) raw_len : 0;
 
     yy_size_t len = 0;
 
-    char *text = katana_normalize_text(&len, origin_text, katanaget_leng(scanner), tok);
+    char *text = katana_normalize_text(&len, origin_text, orig_len, tok);
 
 #ifdef KATANA_FELX_DEBUG
 #if KATANA_FELX_DEBUG
@@ -145,6 +151,7 @@ int katana_tokenize (KATANASTYPE *lval, KATANALTYPE *loc, yyscan_t scanner, Kata
         case KATANA_CSS_ATKEYWORD: {
             lval->string.data = text;
             lval->string.length = length;
+            lval->string.capacity = 0;
         }
         break;
 
@@ -173,14 +180,16 @@ int katana_tokenize (KATANASTYPE *lval, KATANALTYPE *loc, yyscan_t scanner, Kata
         case KATANA_CSS_VMAX:
         case KATANA_CSS_DPPX:
         case KATANA_CSS_DPCM:
-            length--;
+            if (length > 0)
+                length--;
             [[fallthrough]];
         case KATANA_CSS_DEGS:
         case KATANA_CSS_RADS:
         case KATANA_CSS_KHERTZ:
         case KATANA_CSS_REMS:
         case KATANA_CSS_DPI:
-            length--;
+            if (length > 0)
+                length--;
             [[fallthrough]];
         case KATANA_CSS_MSECS:
         case KATANA_CSS_HERTZ:
@@ -196,22 +205,20 @@ int katana_tokenize (KATANASTYPE *lval, KATANALTYPE *loc, yyscan_t scanner, Kata
         case KATANA_CSS_VW:
         case KATANA_CSS_VH:
         case KATANA_CSS_FR:
-            length--;
+            if (length > 0)
+                length--;
             [[fallthrough]];
         case KATANA_CSS_SECS:
         case KATANA_CSS_PERCENTAGE:
-            length--;
+            if (length > 0)
+                length--;
             [[fallthrough]];
         case KATANA_CSS_FLOATTOKEN:
-            lval->number.val = katana_characters_to_double(text, length, nullptr);
-            lval->number.raw.data = text;
-            lval->number.raw.length = len;
-            break;
         case KATANA_CSS_INTEGER:
             lval->number.val = katana_characters_to_double(text, length, nullptr);
             lval->number.raw.data = text;
             lval->number.raw.length = len;
-
+            lval->number.raw.capacity = 0;
             break;
         default:
             break;

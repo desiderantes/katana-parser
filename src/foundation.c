@@ -31,7 +31,6 @@
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <assert.h>
 
 //#undef	assert
@@ -141,19 +140,62 @@ void katana_string_append_string (struct KatanaInternalParser *parser,
     katana_string_append_len(parser, str->data, str->length, output);
 }
 
+int katana_ascii_strcasecmp (const char *a, const char *b) {
+    if (a == b) {
+        return 0;
+    }
+    if (nullptr == a) {
+        return -1;
+    }
+    if (nullptr == b) {
+        return 1;
+    }
+    for (;; ++a, ++b) {
+        unsigned char ca = katana_ascii_tolower((unsigned char) *a);
+        unsigned char cb = katana_ascii_tolower((unsigned char) *b);
+        if (ca != cb || ca == '\0') {
+            return (int) ca - (int) cb;
+        }
+    }
+}
+
+int katana_ascii_strncasecmp (const char *a, const char *b, size_t n) {
+    if (n == 0 || a == b) {
+        return 0;
+    }
+    if (nullptr == a) {
+        return -1;
+    }
+    if (nullptr == b) {
+        return 1;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        unsigned char ca = katana_ascii_tolower((unsigned char) a[i]);
+        unsigned char cb = katana_ascii_tolower((unsigned char) b[i]);
+        if (ca != cb || ca == '\0') {
+            return (int) ca - (int) cb;
+        }
+    }
+    return 0;
+}
+
 bool katana_string_has_prefix (const char *str, const char *prefix) {
+    if (nullptr == str || nullptr == prefix) {
+        return false;
+    }
     size_t pre_len = strlen(prefix);
     size_t str_len = strlen(str);
-    return pre_len <= str_len && strncasecmp(prefix, str, pre_len) == 0;
+    return pre_len <= str_len && katana_ascii_strncasecmp(prefix, str, pre_len) == 0;
 }
 
 void katana_string_to_lowercase ([[maybe_unused]] struct KatanaInternalParser *parser,
                                  KatanaParserString *str) {
-    if (!str)
+    if (nullptr == str || nullptr == str->data) {
         return;
+    }
     char *c = str->data;
     for (size_t i = 0; i < str->length; i++) {
-        *c = (char) tolower((unsigned char) *c);
+        *c = (char) katana_ascii_tolower((unsigned char) *c);
         c++;
     }
 }
@@ -261,43 +303,52 @@ void *katana_array_pop (struct KatanaInternalParser *parser,
     return array->data[--array->length];
 }
 
-static int katana_array_index_of (KatanaArray *array, void *element) {
+static bool katana_array_index_of (const KatanaArray *array, const void *element, size_t *out_index) {
     for (size_t i = 0; i < array->length; ++i) {
         if (array->data[i] == element) {
-            return (int) i;
+            *out_index = i;
+            return true;
         }
     }
-    return -1;
+    return false;
 }
 
 void katana_array_insert_at (struct KatanaInternalParser *parser,
-                             void *element, int index,
+                             void *element, size_t index,
                              KatanaArray *array) {
-    assert(index >= 0);
     assert(index <= array->length);
+    if (index > array->length) {
+        return;
+    }
     enlarge_array_if_full(parser, array);
+    size_t tail = array->length - index;
     ++array->length;
-    memmove(&array->data[index + 1], &array->data[index],
-            sizeof(void *) * (array->length - index - 1));
+    if (tail > 0) {
+        memmove(&array->data[index + 1], &array->data[index], sizeof(void *) * tail);
+    }
     array->data[index] = element;
 }
 
 void katana_array_remove (struct KatanaInternalParser *parser,
                           void *node, KatanaArray *array) {
-    int index = katana_array_index_of(array, node);
-    if (index == -1) {
+    size_t index = 0;
+    if (!katana_array_index_of(array, node, &index)) {
         return;
     }
     katana_array_remove_at(parser, index, array);
 }
 
-void *katana_array_remove_at (struct KatanaInternalParser *parser,
-                              int index, KatanaArray *array) {
-    assert(index >= 0);
+void *katana_array_remove_at ([[maybe_unused]] struct KatanaInternalParser *parser,
+                              size_t index, KatanaArray *array) {
     assert(index < array->length);
+    if (index >= array->length) {
+        return nullptr;
+    }
     void *result = array->data[index];
-    memmove(&array->data[index], &array->data[index + 1],
-            sizeof(void *) * (array->length - index - 1));
+    size_t tail = array->length - index - 1;
+    if (tail > 0) {
+        memmove(&array->data[index], &array->data[index + 1], sizeof(void *) * tail);
+    }
     --array->length;
     return result;
 }
@@ -374,6 +425,29 @@ void *katana_arena_alloc (KatanaArena *arena, size_t size) {
     void *ptr = chunk->data + chunk->used;
     chunk->used += aligned;
     return ptr;
+}
+
+void katana_arena_reset (KatanaArena *arena) {
+    if (nullptr == arena) {
+        return;
+    }
+    KatanaArenaChunk *retained = nullptr;
+    KatanaArenaChunk *chunk = arena->head;
+    while (nullptr != chunk) {
+        KatanaArenaChunk *next = chunk->next;
+        if (nullptr == retained && chunk->capacity == kKatanaArenaDefaultChunkSize) {
+            if (chunk->used > 0) {
+                memset(chunk->data, 0, chunk->used);
+            }
+            chunk->next = nullptr;
+            chunk->used = 0;
+            retained = chunk;
+        } else {
+            free(chunk);
+        }
+        chunk = next;
+    }
+    arena->head = retained;
 }
 
 void katana_arena_destroy (KatanaArena *arena) {

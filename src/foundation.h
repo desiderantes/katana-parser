@@ -28,7 +28,6 @@
 #define KATANA_FOUNDATION_H
 
 #include <stdio.h>
-#include <ctype.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -59,6 +58,13 @@ typedef struct {
 } KatanaParserString;
 
 extern const KatanaParserString kKatanaAsteriskString;
+
+static inline unsigned char katana_ascii_tolower (unsigned char c) {
+    return (c >= 'A' && c <= 'Z') ? (unsigned char) (c + ('a' - 'A')) : c;
+}
+
+int katana_ascii_strcasecmp (const char *a, const char *b);
+int katana_ascii_strncasecmp (const char *a, const char *b, size_t n);
 
 void katana_string_to_lowercase (struct KatanaInternalParser *parser, KatanaParserString *string);
 
@@ -122,7 +128,7 @@ void *katana_array_pop (struct KatanaInternalParser *parser, KatanaArray *array)
 
 // Inserts an element at a specific index.  This is potentially O(N) time, but
 // is necessary for some of the spec's behavior.
-void katana_array_insert_at (struct KatanaInternalParser *parser, void *element, int index,
+void katana_array_insert_at (struct KatanaInternalParser *parser, void *element, size_t index,
                              KatanaArray *array);
 
 // Removes an element from the array, or does nothing if the element is not in
@@ -131,7 +137,7 @@ void katana_array_remove (struct KatanaInternalParser *parser, void *element, Ka
 
 // Removes and returns an element at a specific index.  Note that this is
 // potentially O(N) time and should be used sparingly.
-void *katana_array_remove_at (struct KatanaInternalParser *parser, int index, KatanaArray *array);
+void *katana_array_remove_at (struct KatanaInternalParser *parser, size_t index, KatanaArray *array);
 
 /**
  *  An alloc / free method wrapper
@@ -146,6 +152,8 @@ void katana_parser_deallocate (struct KatanaInternalParser *parser, void *ptr);
 KatanaArena *katana_arena_create (void);
 
 void *katana_arena_alloc (KatanaArena *arena, size_t size);
+
+void katana_arena_reset (KatanaArena *arena);
 
 void katana_arena_destroy(KatanaArena * arena);
 

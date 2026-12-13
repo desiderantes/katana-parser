@@ -59,7 +59,6 @@ typedef enum : uint8_t {
     KatanaRuleFontFace,
     KatanaRuleSupports,
     KatanaRuleKeyframes,
-    KatanaRuleCharset,
 } KatanaRuleType;
 
 typedef enum : uint8_t {
@@ -261,9 +260,9 @@ typedef struct {
 } KatanaQualifiedName;
 
 typedef struct {
-    /** Data elements. This points to a dynamically-allocated array of capacity
-   * elements, each a void* to the element itself, remember free each element.
-   */
+    /** Data elements. Pointers to nodes owned by the output arena and freed
+     * together by `katana_destroy_output`.
+     */
     void **data;
 
     /** Number of elements currently in the array. */
@@ -427,7 +426,9 @@ typedef struct KatanaValue {
     bool isInt;
 
     union {
+        /** Used only when `unit == KATANA_VALUE_PARSER_OPERATOR`. */
         int iValue;
+        /** Used for all numeric and dimension values, including when `isInt` is true. */
         double fValue;
         const char *string;
         KatanaValueFunction *function;

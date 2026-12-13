@@ -35,7 +35,7 @@
 #define StopWatchEnd(begin) struct timespec t2; timespec_get(&t2, TIME_UTC); \
     printf("<" #begin "> costs %ldms.\n", (t2.tv_sec - t1.tv_sec) * 1000L + (t2.tv_nsec - t1.tv_nsec) / 1000000L);
 
-void help() {
+static void help() {
     printf("Usage: fragment \"<fragment css string>\" <mode>.\n");
     printf("Mode: 0:Stylesheet\n");
     printf("      1:Rule\n");
@@ -70,30 +70,5 @@ int main(int argc, const char * argv[]) {
     StopWatchEnd(KatanaParseFile);
     katana_dump_output(output);
     katana_destroy_output(output);
-    
-//    printf("\n\nTest:\n");
-//    test();
-}
-
-void test() {
-    char * str = NULL;
-    str = "(min-width: 992px) and (max-width: 1199px)";
-    KatanaOutput * output_medialist = katana_parse(str, strlen(str), KatanaParserModeMediaList);
-    str = "@import url(xxx.css)";
-    KatanaOutput * output_rule_import = katana_parse(str, strlen(str), KatanaParserModeRule);
-    str = "selector{a:b}";
-    KatanaOutput * output_rule_style = katana_parse(str, strlen(str), KatanaParserModeRule);
-    str = "1px #333 dash";
-    KatanaOutput * output_value = katana_parse(str, strlen(str), KatanaParserModeValue);
-    str = "tag .class #id";
-    KatanaOutput * output_selectors = katana_parse(str, strlen(str), KatanaParserModeSelector);
-    str = "key1: val1; key2: val2; key3: val3;";
-    KatanaOutput * output_declarations = katana_parse(str, strlen(str), KatanaParserModeDeclarationList);
-    
-    katana_destroy_output(katana_dump_output(output_medialist));
-    katana_destroy_output(katana_dump_output(output_rule_import));
-    katana_destroy_output(katana_dump_output(output_rule_style));
-    katana_destroy_output(katana_dump_output(output_value));
-    katana_destroy_output(katana_dump_output(output_selectors));
-    katana_destroy_output(katana_dump_output(output_declarations));
+    return 0;
 }

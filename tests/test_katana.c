@@ -475,7 +475,7 @@ static void test_file_stream_over_16kb (void) {
         fprintf(fp, ".rule-%zu { color: #123456; margin: 10px 20px; }\n", i);
     }
     assert(ftell(fp) > 24000);
-    rewind(fp);
+    assert(fseek(fp, 0, SEEK_SET) == 0);
 
     KatanaOutput *out = katana_parse_in(fp);
     fclose(fp);
@@ -632,7 +632,7 @@ static void test_namespaces_and_attrib_flags (void) {
     FILE *fp = tmpfile();
     assert(fp != nullptr);
     katana_dump_output_to_file(out, fp);
-    rewind(fp);
+    assert(fseek(fp, 0, SEEK_SET) == 0);
     char dump[2048] = {};
     size_t n = fread(dump, 1, sizeof(dump) - 1, fp);
     dump[n] = '\0';
@@ -726,7 +726,7 @@ static void test_keyframes_percentage_and_from_to (void) {
     FILE *fp = tmpfile();
     assert(fp != nullptr);
     katana_dump_output_to_file(out, fp);
-    rewind(fp);
+    assert(fseek(fp, 0, SEEK_SET) == 0);
     char dump[2048] = {};
     size_t n = fread(dump, 1, sizeof(dump) - 1, fp);
     dump[n] = '\0';
@@ -805,7 +805,7 @@ static void test_dump_edge_cases (void) {
     FILE *fp = tmpfile();
     assert(fp != nullptr);
     katana_dump_output_to_file(out, fp);
-    rewind(fp);
+    assert(fseek(fp, 0, SEEK_SET) == 0);
     char dump[2048] = {};
     size_t n = fread(dump, 1, sizeof(dump) - 1, fp);
     dump[n] = '\0';
@@ -897,6 +897,209 @@ static void test_lower_bound_prefix_pseudos (void) {
     katana_destroy_output(out);
 }
 
+static void test_signed_dimensions_and_bare_hash (void) {
+    const char *css = "div { height: -10dvh; width: +5svw; min-height: -2.5cqh; border-color: #; }\n";
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 1);
+
+    KatanaStyleRule *sr = out->stylesheet->rules.data[0];
+    assert(sr->declarations->length == 4);
+
+    KatanaDeclaration *d0 = sr->declarations->data[0];
+    KatanaValue *v0 = d0->values->data[0];
+    assert(v0->unit == KATANA_VALUE_DIMENSION && strcmp(v0->string, "-10dvh") == 0);
+    assert(strcmp(d0->raw, "-10dvh") == 0);
+
+    KatanaDeclaration *d1 = sr->declarations->data[1];
+    KatanaValue *v1 = d1->values->data[0];
+    assert(v1->unit == KATANA_VALUE_DIMENSION && strcmp(v1->string, "5svw") == 0);
+    assert(strcmp(d1->raw, "5svw") == 0);
+
+    KatanaDeclaration *d2 = sr->declarations->data[2];
+    KatanaValue *v2 = d2->values->data[0];
+    assert(v2->unit == KATANA_VALUE_DIMENSION && strcmp(v2->string, "-2.5cqh") == 0);
+    assert(strcmp(d2->raw, "-2.5cqh") == 0);
+
+    KatanaDeclaration *d3 = sr->declarations->data[3];
+    KatanaValue *v3 = d3->values->data[0];
+    assert(v3->unit == KATANA_VALUE_PARSER_HEXCOLOR);
+    assert(strcmp(d3->raw, "#") == 0);
+
+    katana_destroy_output(out);
+}
+
+static void test_unquoted_url_escapes_and_eof_comment (void) {
+    KatanaOutput *u = parse_str("div { background: url(foo\\)bar.png); width: 50%%; }\n", KatanaParserModeStylesheet);
+    assert(u->stylesheet != nullptr && u->errors.length == 0);
+    assert(u->stylesheet->rules.length == 1);
+    KatanaStyleRule *sr = u->stylesheet->rules.data[0];
+    assert(sr->declarations->length == 2);
+
+    KatanaDeclaration *d_bg = sr->declarations->data[0];
+    KatanaValue *v_bg = d_bg->values->data[0];
+    assert(v_bg->unit == KATANA_VALUE_URI && strcmp(v_bg->string, "foo\\)bar.png") == 0);
+
+    KatanaDeclaration *d_w = sr->declarations->data[1];
+    assert(d_w->values->length == 2);
+    KatanaValue *v_w0 = d_w->values->data[0];
+    KatanaValue *v_w1 = d_w->values->data[1];
+    assert(v_w0->unit == KATANA_VALUE_PERCENTAGE && v_w0->fValue == 50.0);
+    assert(v_w1->unit == KATANA_VALUE_UNKNOWN);
+    katana_destroy_output(u);
+
+    KatanaOutput *eof1 = parse_str("a { color: red; }\n/* unterminated comment at eof", KatanaParserModeStylesheet);
+    assert(eof1->stylesheet != nullptr && eof1->errors.length == 0);
+    assert(eof1->stylesheet->rules.length == 1);
+    assert(eof1->comments.length == 1);
+    KatanaComment *c1 = eof1->comments.data[0];
+    assert(strcmp(c1->text, " unterminated comment at eof") == 0);
+    katana_destroy_output(eof1);
+
+    KatanaOutput *eof2 = parse_str("/* trailing stars***", KatanaParserModeStylesheet);
+    assert(eof2->stylesheet != nullptr && eof2->errors.length == 0);
+    assert(eof2->comments.length == 1);
+    KatanaComment *c2 = eof2->comments.data[0];
+    assert(strcmp(c2->text, " trailing stars***") == 0);
+    katana_destroy_output(eof2);
+}
+
+static void test_selector_and_value_functions (void) {
+    const char *css_sel = ":host(div), :host-context(.dark), :any(.a, .b), ::cue(b) { color: red; }\n";
+    KatanaOutput *out = parse_str(css_sel, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 1);
+
+    KatanaStyleRule *sr = out->stylesheet->rules.data[0];
+    assert(sr->selectors->length == 4);
+
+    KatanaSelector *s0 = sr->selectors->data[0];
+    assert(s0->match == KatanaSelectorMatchPseudoClass && s0->pseudo == KatanaPseudoHost);
+    assert(s0->data->selectors != nullptr && s0->data->selectors->length == 1);
+
+    KatanaSelector *s1 = sr->selectors->data[1];
+    assert(s1->match == KatanaSelectorMatchPseudoClass && s1->pseudo == KatanaPseudoHostContext);
+    assert(s1->data->selectors != nullptr && s1->data->selectors->length == 1);
+
+    KatanaSelector *s2 = sr->selectors->data[2];
+    assert(s2->match == KatanaSelectorMatchPseudoClass && s2->pseudo == KatanaPseudoAny);
+    assert(s2->data->selectors != nullptr && s2->data->selectors->length == 2);
+
+    KatanaSelector *s3 = sr->selectors->data[3];
+    assert(s3->match == KatanaSelectorMatchPseudoElement && s3->pseudo == KatanaPseudoCue);
+    assert(s3->data->selectors != nullptr && s3->data->selectors->length == 1);
+
+    FILE *fp = tmpfile();
+    assert(fp != nullptr);
+    katana_dump_output_to_file(out, fp);
+    assert(fseek(fp, 0, SEEK_SET) == 0);
+    char dump[1024] = {};
+    size_t n = fread(dump, 1, sizeof(dump) - 1, fp);
+    dump[n] = '\0';
+    fclose(fp);
+    assert(strstr(dump, ":host(div)") != nullptr);
+    assert(strstr(dump, ":host-context(.dark)") != nullptr);
+    assert(strstr(dump, ":any(.a, .b)") != nullptr);
+    assert(strstr(dump, "::cue(b)") != nullptr);
+    katana_destroy_output(out);
+
+    const char *css_val =
+            ".v { --a: any(1); --b: cue(2); --x: is(1); --w: where(3); "
+            "--y: not(foo); --z: host(bar); --hc: host-context(baz); }\n";
+    KatanaOutput *vout = parse_str(css_val, KatanaParserModeStylesheet);
+    assert(vout->stylesheet != nullptr && vout->errors.length == 0);
+    assert(vout->stylesheet->rules.length == 1);
+    KatanaStyleRule *vr = vout->stylesheet->rules.data[0];
+    assert(vr->declarations->length == 7);
+    static const char *const expected_raw[] = {
+        "any(1)",
+        "cue(2)",
+        "is(1)",
+        "where(3)",
+        "not(foo)",
+        "host(bar)",
+        "host-context(baz)",
+    };
+    for (size_t i = 0; i < 7; ++i) {
+        KatanaDeclaration *d = vr->declarations->data[i];
+        KatanaValue *v = d->values->data[0];
+        assert(v->unit == KATANA_VALUE_PARSER_FUNCTION);
+        assert(strcmp(d->raw, expected_raw[i]) == 0);
+    }
+    katana_destroy_output(vout);
+}
+
+static void test_null_api_inputs_and_ascii_folding (void) {
+    assert(katana_parse(nullptr, 0, KatanaParserModeStylesheet) == nullptr);
+    assert(katana_parse(nullptr, 5, KatanaParserModeRule) == nullptr);
+    assert(katana_parse_string(nullptr, KatanaParserModeStylesheet) == nullptr);
+    assert(katana_parse_in(nullptr) == nullptr);
+    katana_dump_output_to_file(nullptr, stdout);
+    katana_destroy_output(nullptr);
+
+    const char *css =
+            "@keyframes k { FROM { opacity: 0; } TO { opacity: 1 !IMPORTANT; } }\n"
+            "@media ALL and (min-width: 100px) { li:FIRST-CHILD, li:NTH-CHILD(2n) { color: red; } }\n";
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 2);
+
+    KatanaKeyframesRule *kf = out->stylesheet->rules.data[0];
+    assert(kf->keyframes->length == 2);
+    KatanaKeyframe *kf_from = kf->keyframes->data[0];
+    KatanaKeyframe *kf_to = kf->keyframes->data[1];
+    assert(strcmp(((KatanaValue *) kf_from->selectors->data[0])->raw, "from") == 0);
+    assert(strcmp(((KatanaValue *) kf_to->selectors->data[0])->raw, "to") == 0);
+    assert(((KatanaDeclaration *) kf_to->declarations->data[0])->important);
+
+    KatanaMediaRule *mr = out->stylesheet->rules.data[1];
+    KatanaStyleRule *sr = mr->rules->data[0];
+    assert(sr->selectors->length == 2);
+    KatanaSelector *s0 = sr->selectors->data[0];
+    KatanaSelector *s1 = sr->selectors->data[1];
+    assert(s0->tagHistory != nullptr && s0->tagHistory->pseudo == KatanaPseudoFirstChild);
+    assert(s1->tagHistory != nullptr && s1->tagHistory->pseudo == KatanaPseudoNthChild);
+
+    FILE *fp = tmpfile();
+    assert(fp != nullptr);
+    katana_dump_output_to_file(out, fp);
+    assert(fseek(fp, 0, SEEK_SET) == 0);
+    char dump[1024] = {};
+    size_t n = fread(dump, 1, sizeof(dump) - 1, fp);
+    dump[n] = '\0';
+    fclose(fp);
+    assert(strstr(dump, "@media (min-width: 100px)") != nullptr);
+    katana_destroy_output(out);
+}
+
+static void test_namespace_and_scratch_reset (void) {
+    FILE *fp = tmpfile();
+    assert(fp != nullptr);
+    fputs("@namespace url(\"http://www.w3.org/1999/xhtml\");\n", fp);
+    fputs("@namespace svg \"http://www.w3.org/2000/svg\";\n", fp);
+    constexpr size_t rule_count = 200;
+    for (size_t i = 0; i < rule_count; ++i) {
+        fprintf(fp, ".item-%zu { width: calc(100%% - %zupx + min(10px, 2vw)); background: linear-gradient(to bottom, #112233, #445566); }\n",
+                i, i);
+    }
+    assert(fseek(fp, 0, SEEK_SET) == 0);
+
+    KatanaOutput *out = katana_parse_in(fp);
+    fclose(fp);
+    assert(out != nullptr && out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == rule_count);
+
+    KatanaStyleRule *first = out->stylesheet->rules.data[0];
+    KatanaStyleRule *last = out->stylesheet->rules.data[rule_count - 1];
+    assert(strcmp(((KatanaDeclaration *) first->declarations->data[0])->raw,
+                  "calc(100% - 0px + min(10px, 2vw))") == 0);
+    assert(strcmp(((KatanaDeclaration *) last->declarations->data[0])->raw,
+                  "calc(100% - 199px + min(10px, 2vw))") == 0);
+    assert(strcmp(((KatanaDeclaration *) last->declarations->data[1])->raw,
+                  "linear-gradient(to bottom, #112233, #445566)") == 0);
+    katana_destroy_output(out);
+}
+
 int main (void) {
     test_stylesheet_rules();
     test_fragment_modes();
@@ -920,6 +1123,11 @@ int main (void) {
     test_multiline_comment_locations();
     test_dump_edge_cases();
     test_lower_bound_prefix_pseudos();
+    test_signed_dimensions_and_bare_hash();
+    test_unquoted_url_escapes_and_eof_comment();
+    test_selector_and_value_functions();
+    test_null_api_inputs_and_ascii_folding();
+    test_namespace_and_scratch_reset();
     puts("All katana tests passed.");
     return 0;
 }
