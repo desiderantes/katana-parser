@@ -24,14 +24,9 @@
  * Author: QFish <im@qfi.sh>
  */
 
-#ifndef KATANA_FOUNDATION_H
-#define KATANA_FOUNDATION_H
+#pragma once
 
 #include <stdio.h>
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 #include "katana.h"
 
@@ -163,10 +158,3 @@ void *katana_arena_alloc (KatanaArena *arena, size_t size);
 void katana_arena_reset (KatanaArena *arena);
 
 void katana_arena_destroy (KatanaArena *arena);
-
-#ifdef __cplusplus
-}
-#endif
-
-
-#endif /* KATANA_FOUNDATION_H */

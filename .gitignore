@@ -32,11 +32,6 @@ temp
 #Pods/
 css
 
-# Visual Studio
-visualc/x64
-visualc/Debug
-visualc/Release
-
 
 # Created by https://www.gitignore.io/api/c
 

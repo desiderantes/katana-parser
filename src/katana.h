@@ -26,8 +26,7 @@
 
 // CSS Spec: http://www.w3.org/TR/css-syntax-3/
 
-#ifndef KATANA_H
-#define KATANA_H
+#pragma once
 
 #include <stdio.h>
 #include <stddef.h>
@@ -35,18 +34,12 @@
 
 #if defined(_WIN32) || defined(__CYGWIN__)
 #  if defined(KATANA_BUILDING)
-#    define KATANA_API __declspec(dllexport)
+#    define KATANA_API [[gnu::dllexport]]
 #  else
-#    define KATANA_API __declspec(dllimport)
+#    define KATANA_API [[gnu::dllimport]]
 #  endif
-#elif defined(__GNUC__) && __GNUC__ >= 4
-#  define KATANA_API __attribute__((visibility("default")))
 #else
-#  define KATANA_API
-#endif
-
-#ifdef __cplusplus
-extern "C" {
+#  define KATANA_API [[gnu::visibility("default")]]
 #endif
 
 #define KATANA_ERROR_MESSAGE_SIZE 100
@@ -790,9 +783,3 @@ KatanaOutput *katana_dump_output (KatanaOutput *output);
  */
 KATANA_API
 void katana_dump_output_to_file (const KatanaOutput *output, FILE *stream);
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif /* KATANA_H */

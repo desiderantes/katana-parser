@@ -24,16 +24,11 @@
  * Author: QFish <im@qfi.sh>
  */
 
-#ifndef KATANA_PARSER_H
-#define KATANA_PARSER_H
+#pragma once
 
 #include <stdio.h>
 #include <stdlib.h>
 #include "katana.lex.h"
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 #define KATANA_FLEX_DEBUG            0
 #define KATANA_BISON_DEBUG           0
@@ -365,10 +360,3 @@ void katana_print_selector_list(KatanaParser * parser, KatanaArray * selectors);
 void katana_print_declaration(KatanaParser * parser, KatanaDeclaration * decl);
 void katana_print_declaration_list(KatanaParser * parser, KatanaArray * declarations);
 void katana_print_value_list(KatanaParser * parser, KatanaArray * values);
-
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif /* KATANA_PARSER_H */

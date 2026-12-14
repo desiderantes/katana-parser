@@ -24,16 +24,11 @@
  * Author: QFish <im@qfi.sh>
  */
 
-#ifndef KATANA_SELECTOR_H
-#define KATANA_SELECTOR_H
+#pragma once
 
 #include <stdio.h>
 #include "katana.h"
 #include "parser.h"
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 KatanaParserString *katana_selector_to_string(KatanaParser * parser, KatanaSelector * selector,
                                               KatanaParserString * next);
@@ -54,9 +49,3 @@ bool katana_selector_is_shadow_pseudo_element(KatanaSelector * selector);
 bool katana_selector_is_host_pseudo_class(KatanaSelector * selector);
 bool katana_selector_is_tree_boundary_crossing(KatanaSelector * selector);
 bool katana_selector_is_insertion_point_crossing(KatanaSelector * selector);
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif /* KATANA_SELECTOR_H */

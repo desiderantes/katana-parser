@@ -24,25 +24,14 @@
  * Author: QFish <im@qfi.sh>
  */
 
-#ifndef KATANA_TOKENIZER_H
-#define KATANA_TOKENIZER_H
+#pragma once
 
 #include <stdio.h>
 #include "katana.lex.h"
 #include "katana.tab.h"
 #include "parser.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 int katana_tokenize (KATANASTYPE *lval, KATANALTYPE *loc, yyscan_t scanner, KatanaParser *parser, int tok);
 
 int katana_update_location (KatanaParser *parser, KATANALTYPE *loc, const char *text, size_t len, int column,
                             int lineno);
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif /* KATANA_TOKENIZER_H */
