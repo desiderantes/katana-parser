@@ -510,6 +510,7 @@ maybe_media_restrictor:
 
 valid_media_query:
     media_query_exp_list maybe_space { $$ = katana_new_media_query(parser, KatanaMediaQueryRestrictorNone, NULL, $1); }
+  | KATANA_CSS_MEDIA_NOT maybe_space media_query_exp_list maybe_space { $$ = katana_new_media_query(parser, KatanaMediaQueryRestrictorNot, NULL, $3); }
   | maybe_media_restrictor medium maybe_and_media_query_exp_list {
 
         katana_string_to_lowercase(parser, &$2);
@@ -799,7 +800,7 @@ keyframes_error_recovery:
 
         // katana_parser_report_error(parser, parser->lastLocationLabel(), InvalidKeyframeSelectorCSSError);
         katana_parser_reset_declarations(parser);
-        katana_parser_report_error(parser, NULL, "InvalidKeyframeSelectorCSSError");
+        katana_parser_report_error(parser, katana_parser_current_location(parser, &yylloc), "InvalidKeyframeSelectorCSSError");
     
     }
   ;
@@ -1150,6 +1151,23 @@ pseudo:
         katana_selector_set_value(parser, $$, &$3);
     }
   | ':' ':' KATANA_CSS_CUEFUNCTION selector_recovery closing_parenthesis { YYERROR; }
+  | ':' ':' KATANA_CSS_FUNCTION maybe_space selector_list closing_parenthesis {
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoElement;
+        katana_adopt_selector_list(parser, $5, $$);
+        katana_string_to_lowercase(parser, &$3);
+        katana_selector_set_value(parser, $$, &$3);
+        katana_selector_extract_pseudo_type($$);
+    }
+  | ':' ':' KATANA_CSS_FUNCTION maybe_space maybe_unary_operator KATANA_CSS_INTEGER maybe_space closing_parenthesis {
+        $$ = katana_new_selector(parser);
+        $$->match = KatanaSelectorMatchPseudoElement;
+        katana_selector_set_argument_with_number(parser, $$, $5, &$6);
+        katana_string_to_lowercase(parser, &$3);
+        katana_selector_set_value(parser, $$, &$3);
+        katana_selector_extract_pseudo_type($$);
+    }
+  | ':' ':' KATANA_CSS_FUNCTION selector_recovery closing_parenthesis { YYERROR; }
   | ':' KATANA_CSS_FUNCTION maybe_space KATANA_CSS_NTH maybe_space closing_parenthesis {
 
         $$ = katana_new_selector(parser);
@@ -1501,7 +1519,18 @@ calc_func_paren_expr:
         katana_value_list_add(parser, katana_new_operator_value(parser, ')'), $$);
     
     }
+  | unary_operator '(' maybe_space calc_func_expr maybe_space closing_parenthesis {
+
+        $$ = $4;
+        katana_value_list_insert(parser, katana_new_operator_value(parser, '('), 0, $$);
+        if ($1 < 0) {
+            katana_value_list_insert(parser, katana_new_operator_value(parser, '-'), 0, $$);
+        }
+        katana_value_list_add(parser, katana_new_operator_value(parser, ')'), $$);
+
+    }
   | '(' maybe_space expr_recovery closing_parenthesis { YYERROR; }
+  | unary_operator '(' maybe_space expr_recovery closing_parenthesis { YYERROR; }
   ;
 
 calc_func_expr:

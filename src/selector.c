@@ -81,6 +81,7 @@ void katana_selector_extract_pseudo_type (KatanaSelector *selector) {
         case KatanaPseudoFirstLetter:
         case KatanaPseudoFirstLine:
             compat = true;
+            [[fallthrough]];
         case KatanaPseudoBackdrop:
         case KatanaPseudoCue:
         case KatanaPseudoResizer:
@@ -271,6 +272,45 @@ static KatanaParserString *katana_build_relation_selector_string (KatanaParser *
     return result;
 }
 
+static bool katana_cstr_ends_with_paren (const char *s) {
+    if (nullptr == s)
+        return false;
+    size_t len = strlen(s);
+    return len > 0 && s[len - 1] == '(';
+}
+
+static void katana_append_selector_list_args (KatanaParser *parser,
+                                              const KatanaArray *sels,
+                                              KatanaParserString *string) {
+    for (size_t i = 0; i < sels->length; ++i) {
+        KatanaParserString *str = katana_selector_to_string(parser, sels->data[i], nullptr);
+        if (nullptr != str) {
+            katana_string_append_string(parser, str, string);
+            katana_parser_deallocate(parser, (void *) str->data);
+            katana_parser_deallocate(parser, (void *) str);
+        }
+        if (i + 1 < sels->length) {
+            katana_string_append_characters(parser, ", ", string);
+        }
+    }
+    katana_string_append_char(parser, ')', string);
+}
+
+static void katana_append_pseudo_args (KatanaParser *parser,
+                                       const KatanaSelector *cs,
+                                       KatanaParserString *string) {
+    if (nullptr == cs->data)
+        return;
+    if (nullptr != cs->data->selectors) {
+        katana_append_selector_list_args(parser, cs->data->selectors, string);
+    } else if (nullptr != cs->data->argument) {
+        katana_string_append_characters(parser, cs->data->argument, string);
+        katana_string_append_char(parser, ')', string);
+    } else if (katana_cstr_ends_with_paren(cs->data->value)) {
+        katana_string_append_char(parser, ')', string);
+    }
+}
+
 KatanaParserString *
 katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, KatanaParserString *next) {
     if (nullptr == selector)
@@ -307,63 +347,12 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
             katana_string_append_characters(parser, ":", string);
             if (nullptr != cs->data && nullptr != cs->data->value)
                 katana_string_append_characters(parser, cs->data->value, string);
-
-            switch (cs->pseudo) {
-                case KatanaPseudoAny:
-                case KatanaPseudoIs:
-                case KatanaPseudoWhere:
-                case KatanaPseudoNot:
-                case KatanaPseudoHost:
-                case KatanaPseudoHostContext: {
-                    if (nullptr != cs->data && nullptr != cs->data->selectors) {
-                        KatanaArray *sels = cs->data->selectors;
-                        for (size_t i = 0; i < sels->length; i++) {
-                            KatanaParserString *str = katana_selector_to_string(parser, sels->data[i], nullptr);
-                            if (nullptr != str) {
-                                katana_string_append_string(parser, str, string);
-                                katana_parser_deallocate(parser, (void *) str->data);
-                                katana_parser_deallocate(parser, (void *) str);
-                            }
-                            if (i != sels->length - 1) {
-                                katana_string_append_characters(parser, ", ", string);
-                            }
-                        }
-                        katana_string_append_characters(parser, ")", string);
-                    }
-                }
-                break;
-                case KatanaPseudoLang:
-                case KatanaPseudoNthChild:
-                case KatanaPseudoNthLastChild:
-                case KatanaPseudoNthOfType:
-                case KatanaPseudoNthLastOfType: {
-                    if (nullptr != cs->data && nullptr != cs->data->argument)
-                        katana_string_append_characters(parser, cs->data->argument, string);
-                    katana_string_append_characters(parser, ")", string);
-                }
-                break;
-                default:
-                    break;
-            }
+            katana_append_pseudo_args(parser, cs, string);
         } else if (cs->match == KatanaSelectorMatchPseudoElement) {
             katana_string_append_characters(parser, "::", string);
             if (nullptr != cs->data && nullptr != cs->data->value)
                 katana_string_append_characters(parser, cs->data->value, string);
-            if (cs->pseudo == KatanaPseudoCue && nullptr != cs->data && nullptr != cs->data->selectors) {
-                KatanaArray *sels = cs->data->selectors;
-                for (size_t i = 0; i < sels->length; i++) {
-                    KatanaParserString *str = katana_selector_to_string(parser, sels->data[i], nullptr);
-                    if (nullptr != str) {
-                        katana_string_append_string(parser, str, string);
-                        katana_parser_deallocate(parser, (void *) str->data);
-                        katana_parser_deallocate(parser, (void *) str);
-                    }
-                    if (i != sels->length - 1) {
-                        katana_string_append_characters(parser, ", ", string);
-                    }
-                }
-                katana_string_append_characters(parser, ")", string);
-            }
+            katana_append_pseudo_args(parser, cs, string);
         } else if (katana_selector_is_attribute(cs) && nullptr != cs->data && nullptr != cs->data->attribute) {
             katana_string_append_characters(parser, "[", string);
             if (nullptr != cs->data->attribute->prefix) {
@@ -444,6 +433,29 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
     return (KatanaParserString *) string;
 }
 
+static unsigned katana_add_specificity (unsigned a, unsigned b) {
+    unsigned ids = ((a >> 16u) & 0xffu) + ((b >> 16u) & 0xffu);
+    unsigned classes = ((a >> 8u) & 0xffu) + ((b >> 8u) & 0xffu);
+    unsigned elements = (a & 0xffu) + (b & 0xffu);
+    if (ids > 0xffu)
+        ids = 0xffu;
+    if (classes > 0xffu)
+        classes = 0xffu;
+    if (elements > 0xffu)
+        elements = 0xffu;
+    return (ids << 16u) | (classes << 8u) | elements;
+}
+
+static unsigned katana_max_selector_specificity (const KatanaArray *sels) {
+    unsigned max_sp = 0;
+    for (size_t i = 0; i < sels->length; ++i) {
+        unsigned sp = katana_calc_specificity_for_selector(sels->data[i]);
+        if (sp > max_sp)
+            max_sp = sp;
+    }
+    return max_sp;
+}
+
 static unsigned calc_specificity_for_one_selector (const KatanaSelector *selector) {
     if (nullptr == selector) {
         return 0;
@@ -457,16 +469,15 @@ static unsigned calc_specificity_for_one_selector (const KatanaSelector *selecto
             if (selector->pseudo == KatanaPseudoWhere)
                 return 0;
             if ((selector->pseudo == KatanaPseudoIs ||
-                 selector->pseudo == KatanaPseudoNot) &&
+                 selector->pseudo == KatanaPseudoNot ||
+                 selector->pseudo == KatanaPseudoAny) &&
                 selector->data && selector->data->selectors) {
-                unsigned max_sp = 0;
-                KatanaArray *sels = selector->data->selectors;
-                for (size_t i = 0; i < sels->length; i++) {
-                    unsigned sp = katana_calc_specificity_for_selector(sels->data[i]);
-                    if (sp > max_sp)
-                        max_sp = sp;
-                }
-                return max_sp;
+                return katana_max_selector_specificity(selector->data->selectors);
+            }
+            if ((selector->pseudo == KatanaPseudoHost ||
+                 selector->pseudo == KatanaPseudoHostContext) &&
+                selector->data && selector->data->selectors) {
+                return katana_add_specificity(0x100, katana_max_selector_specificity(selector->data->selectors));
             }
             return 0x100;
         case KatanaSelectorMatchAttributeExact:
@@ -474,11 +485,13 @@ static unsigned calc_specificity_for_one_selector (const KatanaSelector *selecto
         case KatanaSelectorMatchAttributeSet:
         case KatanaSelectorMatchAttributeList:
         case KatanaSelectorMatchAttributeHyphen:
-        case KatanaSelectorMatchPseudoElement:
         case KatanaSelectorMatchAttributeContain:
         case KatanaSelectorMatchAttributeBegin:
         case KatanaSelectorMatchAttributeEnd:
             return 0x100;
+
+        case KatanaSelectorMatchPseudoElement:
+            return 1;
 
         case KatanaSelectorMatchTag:
             if (nullptr == selector->tag || nullptr == selector->tag->local)
@@ -497,26 +510,10 @@ unsigned katana_calc_specificity_for_selector (const KatanaSelector *selector) {
         return 0;
     }
 
-    constexpr unsigned idMask = 0xff0000;
-    constexpr unsigned classMask = 0xff00;
-    constexpr unsigned elementMask = 0xff;
-
     unsigned total = 0;
-    unsigned temp = 0;
-
     for (const KatanaSelector *next = selector; next; next = next->tagHistory) {
-        temp = total + calc_specificity_for_one_selector(next);
-
-        if ((temp & idMask) < (total & idMask))
-            total |= idMask;
-        else if ((temp & classMask) < (total & classMask))
-            total |= classMask;
-        else if ((temp & elementMask) < (total & elementMask))
-            total |= elementMask;
-        else
-            total = temp;
+        total = katana_add_specificity(total, calc_specificity_for_one_selector(next));
     }
-
     return total;
 }
 
@@ -607,6 +604,7 @@ static const KatanaNameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
 
 static const KatanaNameToPseudoStruct kPseudoTypeWithArgumentsMap[] = {
     {"-webkit-any(", KatanaPseudoAny},
+    {"any(", KatanaPseudoAny},
     {"cue(", KatanaPseudoCue},
     {"host(", KatanaPseudoHost},
     {"host-context(", KatanaPseudoHostContext},

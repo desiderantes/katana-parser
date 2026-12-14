@@ -35,7 +35,7 @@
 extern "C" {
 #endif
 
-#define KATANA_FELX_DEBUG            0
+#define KATANA_FLEX_DEBUG            0
 #define KATANA_BISON_DEBUG           0
 #define KATANA_PARSER_DEBUG          0
 #define KATANA_PARSER_LOG_ENABLE     0

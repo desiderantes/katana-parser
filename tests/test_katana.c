@@ -25,6 +25,7 @@
  */
 
 #include <assert.h>
+#include <locale.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -671,7 +672,7 @@ static void test_content_pseudo_no_cycle (void) {
         assert(hops0 < 10);
     }
     assert(hops0 == 3);
-    assert(s0->specificity == 0x201);
+    assert(s0->specificity == 0x102);
     assert(s0->specificity == katana_calc_specificity_for_selector(s0));
 
     KatanaStyleRule *r1 = out->stylesheet->rules.data[1];
@@ -682,7 +683,7 @@ static void test_content_pseudo_no_cycle (void) {
         assert(hops1 < 10);
     }
     assert(hops1 == 2);
-    assert(s1->specificity == 0x200);
+    assert(s1->specificity == 0x101);
 
     FILE *fp = tmpfile();
     assert(fp != nullptr);
@@ -1348,6 +1349,276 @@ static void test_uppercase_pseudo_and_media_error_dump (void) {
     katana_destroy_output(mout);
 }
 
+static void test_locale_independent_numbers_and_scientific (void) {
+    const char *sci_css =
+            "div { opacity: 1e-1; width: 1.5e2px; height: 2e1%; margin: 1e2em; "
+            "--d: 1e2dvh; --e: 1e; --ea: 1e-a; }\n";
+    KatanaOutput *sci = parse_str(sci_css, KatanaParserModeStylesheet);
+    assert(sci->stylesheet != nullptr && sci->errors.length == 0);
+    assert(sci->stylesheet->rules.length == 1);
+    KatanaStyleRule *sr = sci->stylesheet->rules.data[0];
+    assert(sr->declarations != nullptr && sr->declarations->length == 7);
+
+    KatanaDeclaration *d0 = sr->declarations->data[0];
+    KatanaValue *v0 = d0->values->data[0];
+    assert(v0->unit == KATANA_VALUE_NUMBER && v0->fValue == 0.1);
+    assert(strcmp(d0->raw, "1e-1") == 0);
+
+    KatanaDeclaration *d1 = sr->declarations->data[1];
+    KatanaValue *v1 = d1->values->data[0];
+    assert(v1->unit == KATANA_VALUE_PX && v1->fValue == 150.0);
+    assert(strcmp(d1->raw, "1.5e2px") == 0);
+
+    KatanaDeclaration *d2 = sr->declarations->data[2];
+    KatanaValue *v2 = d2->values->data[0];
+    assert(v2->unit == KATANA_VALUE_PERCENTAGE && v2->fValue == 20.0);
+    assert(strcmp(d2->raw, "2e1%") == 0);
+
+    KatanaDeclaration *d3 = sr->declarations->data[3];
+    KatanaValue *v3 = d3->values->data[0];
+    assert(v3->unit == KATANA_VALUE_EMS && v3->fValue == 100.0);
+    assert(strcmp(d3->raw, "1e2em") == 0);
+
+    KatanaDeclaration *d4 = sr->declarations->data[4];
+    KatanaValue *v4 = d4->values->data[0];
+    assert(v4->unit == KATANA_VALUE_DIMENSION && strcmp(v4->string, "1e2dvh") == 0);
+
+    KatanaDeclaration *d5 = sr->declarations->data[5];
+    KatanaValue *v5 = d5->values->data[0];
+    assert(v5->unit == KATANA_VALUE_DIMENSION && strcmp(v5->string, "1e") == 0);
+
+    KatanaDeclaration *d6 = sr->declarations->data[6];
+    KatanaValue *v6 = d6->values->data[0];
+    assert(v6->unit == KATANA_VALUE_DIMENSION && strcmp(v6->string, "1e-a") == 0);
+    katana_destroy_output(sci);
+
+    static const char *const comma_locales[] = {
+        "de_DE.UTF-8", "de_DE.utf8",
+        "fr_FR.UTF-8", "fr_FR.utf8",
+        "es_ES.UTF-8", "es_ES.utf8",
+        "pt_BR.UTF-8", "pt_BR.utf8",
+    };
+    bool switched = false;
+    for (size_t i = 0; i < sizeof(comma_locales) / sizeof(comma_locales[0]); ++i) {
+        if (setlocale(LC_NUMERIC, comma_locales[i]) != nullptr) {
+            switched = true;
+            break;
+        }
+    }
+    assert(switched);
+
+    KatanaOutput *loc = parse_str("div { opacity: 0.5; width: 1.75em; z-index: 1e2; }\n", KatanaParserModeStylesheet);
+    assert(setlocale(LC_NUMERIC, "C") != nullptr);
+    assert(loc->stylesheet != nullptr && loc->errors.length == 0);
+    assert(loc->stylesheet->rules.length == 1);
+    KatanaStyleRule *lsr = loc->stylesheet->rules.data[0];
+    assert(lsr->declarations != nullptr && lsr->declarations->length == 3);
+    assert(((KatanaValue *) ((KatanaDeclaration *) lsr->declarations->data[0])->values->data[0])->fValue == 0.5);
+    assert(((KatanaValue *) ((KatanaDeclaration *) lsr->declarations->data[1])->values->data[0])->fValue == 1.75);
+    assert(((KatanaValue *) ((KatanaDeclaration *) lsr->declarations->data[2])->values->data[0])->fValue == 100.0);
+    katana_destroy_output(loc);
+}
+
+static void test_nth_lexer_scoping (void) {
+    const char *css =
+            "div+nav { color: red; }\n"
+            "p+noscript { color: blue; }\n"
+            "li:nth-child(2n+1), li:nth-last-of-type(2n - 1), li:not(tr:nth-of-type(-n+3)) { --a: 2n; --b: 10n-1; }\n";
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 3);
+
+    KatanaStyleRule *r2 = out->stylesheet->rules.data[2];
+    assert(r2->declarations != nullptr && r2->declarations->length == 2);
+    KatanaDeclaration *da = r2->declarations->data[0];
+    KatanaDeclaration *db = r2->declarations->data[1];
+    KatanaValue *va = da->values->data[0];
+    KatanaValue *vb = db->values->data[0];
+    assert(va->unit == KATANA_VALUE_DIMENSION && strcmp(va->string, "2n") == 0);
+    assert(vb->unit == KATANA_VALUE_DIMENSION && strcmp(vb->string, "10n-1") == 0);
+
+    char dump[1024];
+    dump_output(out, dump, sizeof(dump));
+    const char *body = strchr(dump, '\n');
+    assert(body != nullptr);
+    KatanaOutput *reparsed = parse_str(body + 1, KatanaParserModeStylesheet);
+    assert(reparsed->stylesheet != nullptr && reparsed->errors.length == 0);
+    assert(reparsed->stylesheet->rules.length == 3);
+    katana_destroy_output(reparsed);
+    katana_destroy_output(out);
+}
+
+static void test_any_unknown_and_functional_pseudos (void) {
+    const char *css =
+            ".x:any(.a, .b), :any(.a, .b).x, div:dir(rtl), div:foo(3), "
+            "div::part(btn), div::slotted(span.active), div::view-transition-group(*) { color: red; }\n";
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 1);
+
+    KatanaStyleRule *sr = out->stylesheet->rules.data[0];
+    assert(sr->selectors != nullptr && sr->selectors->length == 7);
+
+    KatanaSelector *s0 = sr->selectors->data[0];
+    assert(s0->match == KatanaSelectorMatchClass);
+    assert(s0->tagHistory != nullptr && s0->tagHistory->pseudo == KatanaPseudoAny);
+    assert(s0->tagHistory->data->selectors != nullptr && s0->tagHistory->data->selectors->length == 2);
+
+    KatanaSelector *s1 = sr->selectors->data[1];
+    assert(s1->pseudo == KatanaPseudoAny);
+    assert(s1->tagHistory != nullptr && s1->tagHistory->match == KatanaSelectorMatchClass);
+
+    KatanaSelector *s4 = sr->selectors->data[4];
+    assert(s4->tagHistory != nullptr && s4->tagHistory->match == KatanaSelectorMatchPseudoElement);
+
+    char dump[1024];
+    dump_output(out, dump, sizeof(dump));
+    assert(strstr(dump, ".x:any(.a, .b)") != nullptr);
+    assert(strstr(dump, ":any(.a, .b).x") != nullptr);
+    assert(strstr(dump, "div:dir(rtl)") != nullptr);
+    assert(strstr(dump, "div:foo(3)") != nullptr);
+    assert(strstr(dump, "div::part(btn)") != nullptr);
+    assert(strstr(dump, "div::slotted(span.active)") != nullptr);
+    assert(strstr(dump, "div::view-transition-group(*)") != nullptr);
+    katana_destroy_output(out);
+}
+
+static void test_specificity_pseudo_elements_host_and_saturation (void) {
+    const char *css =
+            "div::before, div.foo, ::cue(b), div::part(btn), "
+            ":host, :host(#id.cls), :host-context(.dark), :any(#a, .b) { color: red; }\n";
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    KatanaStyleRule *sr = out->stylesheet->rules.data[0];
+    assert(sr->selectors != nullptr && sr->selectors->length == 8);
+
+    static const unsigned expected_sp[8] = {
+        0x2,     /* div::before */
+        0x101,   /* div.foo */
+        0x1,     /* ::cue(b) */
+        0x2,     /* div::part(btn) */
+        0x100,   /* :host */
+        0x10200, /* :host(#id.cls) */
+        0x200,   /* :host-context(.dark) */
+        0x10000, /* :any(#a, .b) */
+    };
+    for (size_t i = 0; i < 8; ++i) {
+        KatanaSelector *sel = sr->selectors->data[i];
+        assert(sel->specificity == expected_sp[i]);
+        assert(sel->specificity == katana_calc_specificity_for_selector(sel));
+    }
+    katana_destroy_output(out);
+
+    char buf[1024];
+    size_t pos = (size_t) snprintf(buf, sizeof(buf), ":is(#id.cls span)");
+    for (size_t i = 0; i < 255; ++i) {
+        pos += (size_t) snprintf(buf + pos, sizeof(buf) - pos, " a");
+    }
+    snprintf(buf + pos, sizeof(buf) - pos, " { color: red; }");
+
+    KatanaOutput *sat = parse_str(buf, KatanaParserModeStylesheet);
+    assert(sat->stylesheet != nullptr && sat->errors.length == 0);
+    assert(sat->stylesheet->rules.length == 1);
+    KatanaStyleRule *ssr = sat->stylesheet->rules.data[0];
+    KatanaSelector *ssel = ssr->selectors->data[0];
+    assert(ssel->specificity == 0x101ff);
+    katana_destroy_output(sat);
+}
+
+static void test_page_keyframes_list_bang_calc_mq4_and_fragment_cols (void) {
+    KatanaOutput *p = parse_str("@page { margin: 1cm; } a { color: red; }\n", KatanaParserModeStylesheet);
+    assert(p->stylesheet != nullptr);
+    assert(p->stylesheet->rules.length == 2);
+    KatanaRule *p0 = p->stylesheet->rules.data[0];
+    assert(p0->type == KatanaRuleUnknown && strcmp(p0->name, "@page") == 0);
+    katana_destroy_output(p);
+
+    KatanaOutput *kf = parse_str("@keyframes \"my anim\" { from { opacity: 0; } to { opacity: 1; } }\n",
+                                 KatanaParserModeStylesheet);
+    assert(kf->stylesheet != nullptr && kf->errors.length == 0);
+    char kfdump[512];
+    dump_output(kf, kfdump, sizeof(kfdump));
+    assert(strstr(kfdump, "@keyframes \"my anim\" {") != nullptr);
+    const char *kfbody = strchr(kfdump, '\n');
+    assert(kfbody != nullptr);
+    KatanaOutput *kf2 = parse_str(kfbody + 1, KatanaParserModeStylesheet);
+    assert(kf2->stylesheet != nullptr && kf2->errors.length == 0 && kf2->stylesheet->rules.length == 1);
+    katana_destroy_output(kf2);
+    katana_destroy_output(kf);
+
+    const char *decl_css =
+            "div {\n"
+            "  grid: (a b) 1fr;\n"
+            "  --empty: () 1fr;\n"
+            "  color: red !important fail;\n"
+            "  width: calc(-(10px));\n"
+            "  height: calc(2 * -(10px + 5px));\n"
+            "  margin: calc(10px - -(5px));\n"
+            "}\n";
+    KatanaOutput *dc = parse_str(decl_css, KatanaParserModeStylesheet);
+    assert(dc->stylesheet != nullptr && dc->errors.length == 0);
+    assert(dc->stylesheet->rules.length == 1);
+    KatanaStyleRule *dsr = dc->stylesheet->rules.data[0];
+    assert(dsr->declarations != nullptr && dsr->declarations->length == 6);
+    static const char *const expected_decls[] = {
+        "(a b) 1fr",
+        "() 1fr",
+        "red !important fail",
+        "calc(-(10px))",
+        "calc(2 * -(10px + 5px))",
+        "calc(10px - -(5px))",
+    };
+    for (size_t i = 0; i < 6; ++i) {
+        KatanaDeclaration *d = dsr->declarations->data[i];
+        assert(strcmp(d->raw, expected_decls[i]) == 0);
+    }
+    katana_destroy_output(dc);
+
+    const char *mq_css =
+            "@media not (min-width: 600px) { a { color: red; } }\n"
+            "@media not (min-width: 600px) and (color) { b { color: blue; } }\n";
+    KatanaOutput *mq = parse_str(mq_css, KatanaParserModeStylesheet);
+    assert(mq->stylesheet != nullptr && mq->errors.length == 0);
+    assert(mq->stylesheet->rules.length == 2);
+    char mqdump[1024];
+    dump_output(mq, mqdump, sizeof(mqdump));
+    assert(strstr(mqdump, "@media not (min-width: 600px) {") != nullptr);
+    assert(strstr(mqdump, "@media not all and (min-width: 600px) and (color) {") != nullptr);
+    const char *mqbody = strchr(mqdump, '\n');
+    assert(mqbody != nullptr);
+    KatanaOutput *mq2 = parse_str(mqbody + 1, KatanaParserModeStylesheet);
+    assert(mq2->stylesheet != nullptr && mq2->errors.length == 0 && mq2->stylesheet->rules.length == 2);
+    katana_destroy_output(mq2);
+    katana_destroy_output(mq);
+
+    KatanaOutput *f1 = parse_str("/* c1 */ .a", KatanaParserModeSelector);
+    assert(f1->errors.length == 0 && f1->comments.length == 1);
+    KatanaComment *c1 = f1->comments.data[0];
+    assert(c1->first_line == 1 && c1->first_column == 1);
+    assert(c1->last_line == 1 && c1->last_column == 8);
+    katana_destroy_output(f1);
+
+    KatanaOutput *f2 = parse_str("  /* c2 */ color: red;", KatanaParserModeDeclarationList);
+    assert(f2->errors.length == 0 && f2->comments.length == 1);
+    KatanaComment *c2 = f2->comments.data[0];
+    assert(c2->first_line == 1 && c2->first_column == 3);
+    assert(c2->last_line == 1 && c2->last_column == 10);
+    katana_destroy_output(f2);
+
+    KatanaOutput *f3 = parse_str("\n/* c3 */ a { color: red; }", KatanaParserModeRule);
+    assert(f3->errors.length == 0 && f3->comments.length == 1);
+    KatanaComment *c3 = f3->comments.data[0];
+    assert(c3->first_line == 2 && c3->first_column == 1);
+    assert(c3->last_line == 2 && c3->last_column == 8);
+    katana_destroy_output(f3);
+
+    KatanaOutput *f4 = parse_str("..a", KatanaParserModeSelector);
+    assert(f4->errors.length > 0);
+    KatanaError *e4 = f4->errors.data[0];
+    assert(e4->first_line == 1 && e4->first_column == 2);
+    katana_destroy_output(f4);
+}
+
 int main (void) {
     test_stylesheet_rules();
     test_fragment_modes();
@@ -1381,6 +1652,11 @@ int main (void) {
     test_calc_comments_and_var_empty_fallback();
     test_uri_and_import_quoting();
     test_uppercase_pseudo_and_media_error_dump();
+    test_locale_independent_numbers_and_scientific();
+    test_nth_lexer_scoping();
+    test_any_unknown_and_functional_pseudos();
+    test_specificity_pseudo_elements_host_and_saturation();
+    test_page_keyframes_list_bang_calc_mq4_and_fragment_cols();
     puts("All katana tests passed.");
     return 0;
 }

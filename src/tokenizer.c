@@ -25,7 +25,9 @@
  */
 
 #include <assert.h>
+#include <math.h>
 #include <stdckdint.h>
+#include <stdint.h>
 
 #include "tokenizer.h"
 #include "katana.tab.h"
@@ -83,11 +85,11 @@ static inline bool katana_is_html_space (char c);
 
 static inline char *katana_normalize_text (yy_size_t *length, char *origin_text, yy_size_t origin_length, int tok);
 
-#ifdef KATANA_FELX_DEBUG
-#if KATANA_FELX_DEBUG
-static char *katana_token_string (int tok);
-#endif // #if KATANA_FELX_DEBUG
-#endif // #ifdef KATANA_FELX_DEBUG
+#ifdef KATANA_FLEX_DEBUG
+#if KATANA_FLEX_DEBUG
+static const char *katana_token_string (int tok);
+#endif // #if KATANA_FLEX_DEBUG
+#endif // #ifdef KATANA_FLEX_DEBUG
 
 /**
  *  A hook function of flex, processing tokens which will be passed to bison
@@ -111,15 +113,15 @@ int katana_tokenize (KATANASTYPE *lval,
 
     char *text = katana_normalize_text(&len, origin_text, orig_len, tok);
 
-#ifdef KATANA_FELX_DEBUG
-#if KATANA_FELX_DEBUG
+#ifdef KATANA_FLEX_DEBUG
+#if KATANA_FLEX_DEBUG
     if (tok == KATANA_CSS_WHITESPACE) {
         katana_parser_log(parser, "【%30s】=>【%30s】: %s", "", "", katana_token_string(tok));
     } else {
         katana_parser_log(parser, "【%30s】=>【%30s】: %s", origin_text, text, katana_token_string(tok));
     }
-#endif // #if KATANA_FELX_DEBUG
-#endif // #ifdef KATANA_FELX_DEBUG
+#endif // #if KATANA_FLEX_DEBUG
+#endif // #ifdef KATANA_FLEX_DEBUG
     yy_size_t length = len;
     switch (tok) {
         case KATANA_CSS_INCLUDES:
@@ -277,41 +279,131 @@ static inline char *katana_normalize_text (yy_size_t *length, char *origin_text,
     return start;
 }
 
-double katana_characters_to_double (const char *data, size_t length, bool *ok) {
-    if (!length) {
-        if (ok)
-            *ok = false;
+static double katana_scale_pow10 (double val, int exp10) {
+    static const double kSmallPow10[23] = {
+        1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7,
+        1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+        1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22
+    };
+    static const double kBinPow10[9] = {
+        1e1, 1e2, 1e4, 1e8, 1e16, 1e32, 1e64, 1e128, 1e256
+    };
+
+    if (exp10 == 0)
+        return val;
+    if (exp10 > 350)
+        return (double) INFINITY;
+    if (exp10 < -350)
         return 0.0;
+
+    if (exp10 > 0) {
+        if (exp10 <= 22)
+            return val * kSmallPow10[(size_t) exp10];
+        unsigned u = (unsigned) exp10;
+        for (size_t bit = 0; bit < 9 && u != 0; ++bit, u >>= 1u) {
+            if ((u & 1u) != 0)
+                val *= kBinPow10[bit];
+        }
+        return val;
     }
 
-    char stack_buf[64];
-    size_t alloc_len;
-    if (ckd_add(&alloc_len, length, 1)) {
-        if (ok)
-            *ok = false;
-        return 0.0;
+    int neg_exp = -exp10;
+    if (neg_exp <= 22)
+        return val / kSmallPow10[(size_t) neg_exp];
+    unsigned u = (unsigned) neg_exp;
+    for (size_t bit = 0; bit < 9 && u != 0; ++bit, u >>= 1u) {
+        if ((u & 1u) != 0)
+            val /= kBinPow10[bit];
     }
-    char *bytes = (length < sizeof(stack_buf)) ? stack_buf : malloc(alloc_len);
-    if (nullptr == bytes) {
-        if (ok)
-            *ok = false;
-        return 0.0;
-    }
-    for (size_t i = 0; i < length; ++i)
-        bytes[i] = ((unsigned char) data[i] < 0x7F) ? data[i] : '?';
-    bytes[length] = '\0';
-    char *end;
-    double val = strtod(bytes, &end);
-    if (ok)
-        *ok = (end == nullptr || *end == '\0');
-    if (bytes != stack_buf)
-        free(bytes);
     return val;
 }
 
-#ifdef KATANA_FELX_DEBUG
-#if KATANA_FELX_DEBUG
-static char *katana_token_table[] = {
+double katana_characters_to_double (const char *data, size_t length, bool *ok) {
+    if (nullptr == data || length == 0) {
+        if (ok)
+            *ok = false;
+        return 0.0;
+    }
+
+    size_t i = 0;
+    bool neg = false;
+    if (data[i] == '-') {
+        neg = true;
+        ++i;
+    } else if (data[i] == '+') {
+        ++i;
+    }
+
+    uint64_t mant = 0;
+    int exp10 = 0;
+    bool has_digit = false;
+
+    while (i < length && data[i] >= '0' && data[i] <= '9') {
+        has_digit = true;
+        uint64_t d = (uint64_t) (data[i] - '0');
+        if (mant <= (UINT64_MAX - 9u) / 10u) {
+            mant = mant * 10u + d;
+        } else if (exp10 < 100000) {
+            ++exp10;
+        }
+        ++i;
+    }
+
+    if (i < length && data[i] == '.') {
+        ++i;
+        while (i < length && data[i] >= '0' && data[i] <= '9') {
+            has_digit = true;
+            uint64_t d = (uint64_t) (data[i] - '0');
+            if (mant <= (UINT64_MAX - 9u) / 10u) {
+                mant = mant * 10u + d;
+                if (exp10 > -100000)
+                    --exp10;
+            }
+            ++i;
+        }
+    }
+
+    if (i < length && (data[i] == 'e' || data[i] == 'E')) {
+        ++i;
+        bool exp_neg = false;
+        if (i < length && data[i] == '-') {
+            exp_neg = true;
+            ++i;
+        } else if (i < length && data[i] == '+') {
+            ++i;
+        }
+        if (i >= length || data[i] < '0' || data[i] > '9') {
+            if (ok)
+                *ok = false;
+            return 0.0;
+        }
+        int exp_val = 0;
+        while (i < length && data[i] >= '0' && data[i] <= '9') {
+            if (exp_val < 100000)
+                exp_val = exp_val * 10 + (data[i] - '0');
+            ++i;
+        }
+        exp10 += exp_neg ? -exp_val : exp_val;
+    }
+
+    if (!has_digit || i != length) {
+        if (ok)
+            *ok = false;
+        return 0.0;
+    }
+
+    if (ok)
+        *ok = true;
+    if (mant == 0u)
+        return neg ? -0.0 : 0.0;
+
+    double val = katana_scale_pow10((double) mant, exp10);
+    return neg ? -val : val;
+}
+
+#ifdef KATANA_FLEX_DEBUG
+#if KATANA_FLEX_DEBUG
+static const char *const katana_token_table[] = {
     "TOKEN_EOF", "LOWEST_PREC", "UNIMPORTANT_TOK",
     "KATANA_CSS_SGML_CD", "KATANA_CSS_WHITESPACE", "KATANA_CSS_INCLUDES",
     "KATANA_CSS_DASHMATCH", "KATANA_CSS_BEGINSWITH", "KATANA_CSS_ENDSWITH",
@@ -347,20 +439,25 @@ static char *katana_token_table[] = {
     "KATANA_CSS_HOSTCONTEXTFUNCTION", "KATANA_CSS_UNICODERANGE"
 };
 
-static char *katana_token_string (int tok) {
-    if (tok > 257) {
-        return katana_token_table[tok - 257];
-    } else if (0 == tok) {
+static const char *katana_token_string (int tok) {
+    static constexpr size_t table_len = sizeof(katana_token_table) / sizeof(katana_token_table[0]);
+    if (tok == 0) {
         return katana_token_table[0];
-    } else {
-        char *unicode = malloc(2);
-        unicode[0] = (char) tok;
-        unicode[1] = '\0';
-        return unicode;
     }
+    if (tok > 257) {
+        size_t idx = (size_t) (tok - 257);
+        if (idx < table_len) {
+            return katana_token_table[idx];
+        }
+        return "UNKNOWN_TOK";
+    }
+    static thread_local char buf[2];
+    buf[0] = (char) tok;
+    buf[1] = '\0';
+    return buf;
 }
-#endif // #if KATANA_FELX_DEBUG
-#endif // #ifdef KATANA_FELX_DEBUG
+#endif // #if KATANA_FLEX_DEBUG
+#endif // #ifdef KATANA_FLEX_DEBUG
 
 inline bool katana_is_html_space (char c) {
     return c <= ' ' && (c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == '\f');

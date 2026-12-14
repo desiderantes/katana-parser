@@ -57,6 +57,7 @@
 
 %s mediaquery
 %s supports
+%s nth
 
 h               [0-9a-f]
 nonascii        [\200-\377]
@@ -70,14 +71,14 @@ hexcolor        {h}{3}|{h}{4}|{h}{6}|{h}{8}
 
 ident           (--|-?{nmstart}){nmchar}*
 name            {nmchar}+
-num             [0-9]+|[0-9]*"."[0-9]+
+num             ([0-9]+|[0-9]*"."[0-9]+)(e[\+-]?[0-9]+)?
 intnum          [0-9]+
 string          {string1}|{string2}
 url             ([^\x00-\x20"'()\\\x7f]|{escape})*
 w               [ \t\r\n\f]*
 nl              \n|\r\n|\r|\f
 range           \?{1,6}|{h}(\?{0,5}|{h}(\?{0,4}|{h}(\?{0,3}|{h}(\?{0,2}|{h}(\??|{h})))))
-nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
+nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 
 %%
 
@@ -105,13 +106,12 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 
 {string}                        {KATANA_TOKEN(KATANA_CSS_STRING)}
 {ident}                         {KATANA_TOKEN(KATANA_CSS_IDENT)}
-{nth}                           {KATANA_TOKEN(KATANA_CSS_NTH)}
+<nth>{nth}                      {KATANA_TOKEN(KATANA_CSS_NTH)}
 
 "#"{h}+                         {KATANA_TOKEN(KATANA_CSS_HEX)}
 "#"{ident}                      {KATANA_TOKEN(KATANA_CSS_IDSEL)}
 
 "@import"                       {BEGIN(mediaquery); KATANA_TOKEN(KATANA_CSS_IMPORT_SYM)}
-"@page"                         {KATANA_TOKEN(KATANA_CSS_PAGE_SYM)}
 "@media"                        {BEGIN(mediaquery); KATANA_TOKEN(KATANA_CSS_MEDIA_SYM)}
 "@font-face"                    {KATANA_TOKEN(KATANA_CSS_FONT_FACE_SYM)}
 "@charset"                      {KATANA_TOKEN(KATANA_CSS_CHARSET_SYM)}
@@ -156,11 +156,11 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 {num}dpi                        {KATANA_TOKEN(KATANA_CSS_DPI)}
 {num}dpcm                       {KATANA_TOKEN(KATANA_CSS_DPCM)}
 {num}fr                         {KATANA_TOKEN(KATANA_CSS_FR)}
-{num}{ident}                    {KATANA_TOKEN(KATANA_CSS_DIMEN)}
-{num}{ident}\+                  {KATANA_TOKEN(KATANA_CSS_INVALIDDIMEN)}
 {num}%                          {KATANA_TOKEN(KATANA_CSS_PERCENTAGE)}
 {intnum}                        {KATANA_TOKEN(KATANA_CSS_INTEGER)}
 {num}                           {KATANA_TOKEN(KATANA_CSS_FLOATTOKEN)}
+{num}{ident}                    {KATANA_TOKEN(KATANA_CSS_DIMEN)}
+{num}{ident}\+                  {KATANA_TOKEN(KATANA_CSS_INVALIDDIMEN)}
 
 "url("{w}{string}{w}")"         {KATANA_TOKEN(KATANA_CSS_URI)}
 "url("{w}{url}{w}")"            {KATANA_TOKEN(KATANA_CSS_URI)}
@@ -173,6 +173,10 @@ nth             [\+-]?{intnum}*n([\t \r\n]*[\+-][\t \r\n]*{intnum})?
 "-webkit-calc("                 {KATANA_TOKEN(KATANA_CSS_CALCFUNCTION)}
 "host("                         {KATANA_TOKEN(KATANA_CSS_HOSTFUNCTION)}
 "host-context("                 {KATANA_TOKEN(KATANA_CSS_HOSTCONTEXTFUNCTION)}
+<INITIAL>"nth-child("           |
+<INITIAL>"nth-last-child("      |
+<INITIAL>"nth-of-type("         |
+<INITIAL>"nth-last-of-type("    {BEGIN(nth); KATANA_TOKEN(KATANA_CSS_FUNCTION)}
 {ident}"("                      {KATANA_TOKEN(KATANA_CSS_FUNCTION)}
 
 U\+{range}                      {KATANA_TOKEN(KATANA_CSS_UNICODERANGE)}
@@ -180,6 +184,10 @@ U\+{h}{1,6}-{h}{1,6}            {KATANA_TOKEN(KATANA_CSS_UNICODERANGE)}
 
 <mediaquery,supports>"{"        |
 <mediaquery,supports>";"        {BEGIN(INITIAL); KATANA_TOKEN(*yytext)}
+<nth>")"                        |
+<nth>";"                        |
+<nth>"{"                        |
+<nth>"}"                        {BEGIN(INITIAL); KATANA_TOKEN((unsigned char) *yytext)}
 \x00                            {KATANA_TOKEN(KATANA_CSS_INVALIDDIMEN)}
 .                               {KATANA_TOKEN((unsigned char) *yytext)}
 
