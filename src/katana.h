@@ -59,6 +59,7 @@ typedef enum : uint8_t {
     KatanaRuleFontFace,
     KatanaRuleSupports,
     KatanaRuleKeyframes,
+    KatanaRuleLayer,
 } KatanaRuleType;
 
 typedef enum : uint8_t {
@@ -82,6 +83,7 @@ typedef enum : uint8_t {
     KatanaSelectorMatchAttributeContain, // css3: E[foo*="bar"]
     KatanaSelectorMatchAttributeBegin, // css3: E[foo^="bar"]
     KatanaSelectorMatchAttributeEnd, // css3: E[foo$="bar"]
+    KatanaSelectorMatchNesting, // css-nesting-1: &
     KatanaSelectorMatchFirstAttribute = KatanaSelectorMatchAttributeExact,
 } KatanaSelectorMatch;
 
@@ -179,7 +181,8 @@ typedef enum : uint8_t {
     KatanaPseudoHostContext,
     KatanaPseudoShadow,
     KatanaPseudoSpatialNavigationFocus,
-    KatanaPseudoListBox
+    KatanaPseudoListBox,
+    KatanaPseudoHas
 } KatanaPseudoType;
 
 typedef enum : uint8_t {
@@ -287,6 +290,7 @@ typedef struct {
     KatanaRule base;
     KatanaArray * /* KatanaSelector */ selectors;
     KatanaArray * /* KatanaDeclaration */ declarations;
+    KatanaArray * /* KatanaRule */ rules;
 } KatanaStyleRule;
 
 typedef struct {
@@ -355,6 +359,24 @@ typedef struct {
 } KatanaMediaRule;
 
 /**
+ * The `@supports` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    const char *condition;
+    KatanaArray * /* KatanaRule */ rules;
+} KatanaSupportsRule;
+
+/**
+ * The `@layer` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    KatanaArray * /* const char * */ names;
+    KatanaArray * /* KatanaRule */ rules; /* NULL for statement form `@layer a, b;` */
+} KatanaLayerRule;
+
+/**
  * Media Query Exp List
  * Spec: http://www.w3.org/TR/mediaqueries-4/
  */
@@ -370,6 +392,8 @@ typedef struct {
     const char *feature;
     KatanaArray *values;
     const char *raw;
+    bool is_range;
+    bool is_or;
 } KatanaMediaQueryExp;
 
 typedef struct {

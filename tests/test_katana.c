@@ -28,6 +28,7 @@
 #include <locale.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "katana.h"
@@ -285,12 +286,12 @@ static void test_unknown_at_rules_and_eof (void) {
     }
 
     /* Unknown at-rule followed by a normal style rule */
-    KatanaOutput *out = parse_str("@layer base { .a { color: red; } } .b { color: blue; }",
+    KatanaOutput *out = parse_str("@container sidebar (min-width: 400px) { .a { color: red; } } .b { color: blue; }",
                                   KatanaParserModeStylesheet);
     assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 2);
     KatanaRule *r0 = out->stylesheet->rules.data[0];
     KatanaRule *r1 = out->stylesheet->rules.data[1];
-    assert(r0->type == KatanaRuleUnknown && strcmp(r0->name, "@layer") == 0);
+    assert(r0->type == KatanaRuleUnknown && strcmp(r0->name, "@container") == 0);
     assert(r1->type == KatanaRuleStyle);
     katana_destroy_output(out);
 }
@@ -1619,6 +1620,276 @@ static void test_page_keyframes_list_bang_calc_mq4_and_fragment_cols (void) {
     katana_destroy_output(f4);
 }
 
+static char *dump_to_string (KatanaOutput *out) {
+    FILE *fp = tmpfile();
+    assert(fp != nullptr);
+    katana_dump_output_to_file(out, fp);
+    assert(fseek(fp, 0, SEEK_END) == 0);
+    long sz = ftell(fp);
+    assert(sz >= 0);
+    assert(fseek(fp, 0, SEEK_SET) == 0);
+    char *buf = malloc((size_t) sz + 1);
+    assert(buf != nullptr);
+    size_t n = sz > 0 ? fread(buf, 1, (size_t) sz, fp) : 0;
+    buf[n] = '\0';
+    fclose(fp);
+    return buf;
+}
+
+static void test_layer_and_supports_ast (void) {
+    const char *css =
+        "@layer a, b.c;\n"
+        "@layer theme { a { color: red; } }\n"
+        "@layer { b { color: blue; } }\n"
+        "@layer outer { @layer inner { c { display: block; } } }\n"
+        "@supports (display: grid) and selector(a:has(> img)) { .g { display: grid; } }\n"
+        "@supports (not (display: foo)) or (color: red) { .x { color: red; } }\n"
+        "@supports not (display: foo) { .y { color: green; } }\n";
+
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->errors.length == 0);
+    assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 7);
+
+    KatanaLayerRule *l0 = out->stylesheet->rules.data[0];
+    assert(l0->base.type == KatanaRuleLayer);
+    assert(l0->names != nullptr && l0->names->length == 2);
+    assert(strcmp(l0->names->data[0], "a") == 0);
+    assert(strcmp(l0->names->data[1], "b.c") == 0);
+    assert(l0->rules == nullptr);
+
+    KatanaLayerRule *l1 = out->stylesheet->rules.data[1];
+    assert(l1->base.type == KatanaRuleLayer);
+    assert(l1->names != nullptr && l1->names->length == 1);
+    assert(strcmp(l1->names->data[0], "theme") == 0);
+    assert(l1->rules != nullptr && l1->rules->length == 1);
+
+    KatanaLayerRule *l2 = out->stylesheet->rules.data[2];
+    assert(l2->base.type == KatanaRuleLayer);
+    assert(l2->names != nullptr && l2->names->length == 0);
+    assert(l2->rules != nullptr && l2->rules->length == 1);
+
+    KatanaLayerRule *l3 = out->stylesheet->rules.data[3];
+    assert(l3->base.type == KatanaRuleLayer && l3->rules != nullptr && l3->rules->length == 1);
+    KatanaLayerRule *l3_in = l3->rules->data[0];
+    assert(l3_in->base.type == KatanaRuleLayer && l3_in->names->length == 1);
+    assert(strcmp(l3_in->names->data[0], "inner") == 0);
+    assert(l3_in->rules != nullptr && l3_in->rules->length == 1);
+
+    KatanaSupportsRule *s0 = out->stylesheet->rules.data[4];
+    assert(s0->base.type == KatanaRuleSupports);
+    assert(s0->condition != nullptr);
+    assert(strstr(s0->condition, "selector(a:has(> img))") != nullptr);
+    assert(s0->rules != nullptr && s0->rules->length == 1);
+
+    KatanaSupportsRule *s1 = out->stylesheet->rules.data[5];
+    assert(s1->base.type == KatanaRuleSupports && s1->condition != nullptr);
+    assert(strstr(s1->condition, "(not (display: foo)) or (color: red)") != nullptr);
+    assert(s1->rules != nullptr && s1->rules->length == 1);
+
+    KatanaSupportsRule *s2 = out->stylesheet->rules.data[6];
+    assert(s2->base.type == KatanaRuleSupports && s2->condition != nullptr);
+    assert(strcmp(s2->condition, "not (display: foo)") == 0);
+    assert(s2->rules != nullptr && s2->rules->length == 1);
+
+    char *dumped = dump_to_string(out);
+    assert(dumped != nullptr);
+    assert(strstr(dumped, "@layer a, b.c;") != nullptr);
+    assert(strstr(dumped, "@layer theme {") != nullptr);
+    assert(strstr(dumped, "@supports (display: grid) and selector(a:has(> img)) {") != nullptr);
+    free(dumped);
+
+    katana_destroy_output(out);
+}
+
+static void test_mq4_ranges_or_and_parens (void) {
+    const char *css =
+        "@media (width >= 600px) { a { color: red; } }\n"
+        "@media (400px <= width <= 800px) { a { color: red; } }\n"
+        "@media (600px < width) { a { color: red; } }\n"
+        "@media ((min-width: 400px) or (orientation: landscape)) { a { color: red; } }\n"
+        "@media screen and ((width >= 600px) or (hover: hover)) { a { color: red; } }\n"
+        "@media (not (color)) { a { color: red; } }\n"
+        "@media not (prefers-color-scheme: dark) { a { color: red; } }\n";
+
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->errors.length == 0);
+    assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 7);
+
+    KatanaMediaRule *m0 = out->stylesheet->rules.data[0];
+    KatanaMediaQuery *q0 = m0->medias->data[0];
+    assert(q0->expressions->length == 1);
+    KatanaMediaQueryExp *e0 = q0->expressions->data[0];
+    assert(e0->is_range && strcmp(e0->feature, "width") == 0);
+    assert(strcmp(e0->raw, "width >= 600px") == 0);
+    assert(e0->values->length == 1);
+
+    KatanaMediaRule *m1 = out->stylesheet->rules.data[1];
+    KatanaMediaQueryExp *e1 = ((KatanaMediaQuery *) m1->medias->data[0])->expressions->data[0];
+    assert(e1->is_range && strcmp(e1->feature, "width") == 0);
+    assert(strcmp(e1->raw, "400px <= width <= 800px") == 0);
+    assert(e1->values->length == 2);
+
+    KatanaMediaRule *m4 = out->stylesheet->rules.data[4];
+    KatanaMediaQuery *q4 = m4->medias->data[0];
+    assert(q4->type != nullptr && strcmp(q4->type, "screen") == 0);
+    assert(q4->expressions->length == 1);
+    KatanaMediaQueryExp *e4 = q4->expressions->data[0];
+    assert(e4->is_range && strstr(e4->raw, " or ") != nullptr);
+
+    KatanaMediaRule *m5 = out->stylesheet->rules.data[5];
+    KatanaMediaQueryExp *e5 = ((KatanaMediaQuery *) m5->medias->data[0])->expressions->data[0];
+    assert(e5->is_range && strcmp(e5->raw, "not (color)") == 0);
+
+    KatanaMediaRule *m6 = out->stylesheet->rules.data[6];
+    KatanaMediaQuery *q6 = m6->medias->data[0];
+    assert(q6->restrictor == KatanaMediaQueryRestrictorNot && q6->expressions->length == 1);
+
+    char *dumped = dump_to_string(out);
+    assert(dumped != nullptr);
+    assert(strstr(dumped, "@media (width >= 600px)") != nullptr);
+    assert(strstr(dumped, "@media (400px <= width <= 800px)") != nullptr);
+    assert(strstr(dumped, "((width >= 600px) or (hover: hover))") != nullptr);
+    free(dumped);
+
+    katana_destroy_output(out);
+}
+
+static void test_selectors4_has_nth_of_and_nesting_amp (void) {
+    KatanaOutput *out = parse_str(
+        "div:has(> img, + p) {}\n"
+        "li:nth-child(2n+1 of .item.active) {}\n"
+        "li:nth-last-child(odd of li#main) {}\n"
+        "& {}\n"
+        "&:hover {}\n"
+        ".dark & {}\n",
+        KatanaParserModeStylesheet);
+    assert(out->errors.length == 0);
+    assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 6);
+
+    KatanaStyleRule *r0 = out->stylesheet->rules.data[0];
+    KatanaSelector *s0 = r0->selectors->data[0];
+    assert(s0->match == KatanaSelectorMatchTag && s0->tagHistory != nullptr);
+    assert(s0->tagHistory->pseudo == KatanaPseudoHas);
+    assert(s0->tagHistory->data->selectors != nullptr && s0->tagHistory->data->selectors->length == 2);
+    assert(s0->specificity == 2u);
+
+    KatanaStyleRule *r1 = out->stylesheet->rules.data[1];
+    KatanaSelector *s1 = r1->selectors->data[0];
+    assert(s1->match == KatanaSelectorMatchTag && s1->tagHistory != nullptr);
+    assert(s1->tagHistory->pseudo == KatanaPseudoNthChild);
+    assert(strcmp(s1->tagHistory->data->argument, "2n+1") == 0);
+    assert(s1->tagHistory->data->selectors != nullptr && s1->tagHistory->data->selectors->length == 1);
+    assert(s1->specificity == 0x301u);
+
+    KatanaStyleRule *r2 = out->stylesheet->rules.data[2];
+    KatanaSelector *s2 = r2->selectors->data[0];
+    assert(s2->match == KatanaSelectorMatchTag && s2->tagHistory != nullptr);
+    assert(s2->tagHistory->pseudo == KatanaPseudoNthLastChild);
+    assert(strcmp(s2->tagHistory->data->argument, "odd") == 0);
+    assert(s2->tagHistory->data->selectors != nullptr && s2->tagHistory->data->selectors->length == 1);
+    assert(s2->specificity == 0x10102u);
+
+    KatanaStyleRule *r3 = out->stylesheet->rules.data[3];
+    KatanaSelector *s3 = r3->selectors->data[0];
+    assert(s3->match == KatanaSelectorMatchNesting);
+    assert(s3->specificity == 0u);
+
+    KatanaStyleRule *r4 = out->stylesheet->rules.data[4];
+    KatanaSelector *s4 = r4->selectors->data[0];
+    assert(s4->specificity == 0x100u);
+
+    KatanaStyleRule *r5 = out->stylesheet->rules.data[5];
+    KatanaSelector *s5 = r5->selectors->data[0];
+    assert(s5->match == KatanaSelectorMatchNesting);
+    assert(s5->specificity == 0x100u);
+
+    char *dumped = dump_to_string(out);
+    assert(dumped != nullptr);
+    assert(strstr(dumped, "div:has(> img, + p)") != nullptr);
+    assert(strstr(dumped, "li:nth-child(2n+1 of .item.active)") != nullptr);
+    assert(strstr(dumped, "li:nth-last-child(odd of li#main)") != nullptr);
+    assert(strstr(dumped, "& {") != nullptr);
+    assert(strstr(dumped, ".dark &") != nullptr);
+    free(dumped);
+
+    katana_destroy_output(out);
+}
+
+static void test_css_nesting (void) {
+    const char *css =
+        ".card {\n"
+        "  color: red;\n"
+        "  &:hover { color: blue; }\n"
+        "  padding: 4px;\n"
+        "  > .title { font-weight: bold; }\n"
+        "  .meta span { color: gray; }\n"
+        "  @media (prefers-color-scheme: dark) {\n"
+        "    & { color: white; }\n"
+        "    & > a { color: cyan; }\n"
+        "  }\n"
+        "  @supports (display: grid) {\n"
+        "    & { display: grid; }\n"
+        "  }\n"
+        "}\n"
+        ".a { width: 1px; & > .b { width: 2px; &:hover { width: 3px; } height: 2px; } margin: 0; }\n"
+        "@font-face { font-family: 'F'; src: url(f.woff2); }\n"
+        "@keyframes spin { from { opacity: 0; } to { opacity: 1; } }\n";
+
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->errors.length == 0);
+    assert(out->stylesheet != nullptr && out->stylesheet->rules.length == 4);
+
+    KatanaStyleRule *card = out->stylesheet->rules.data[0];
+    assert(card->declarations->length == 2);
+    assert(strcmp(((KatanaDeclaration *) card->declarations->data[0])->property, "color") == 0);
+    assert(strcmp(((KatanaDeclaration *) card->declarations->data[1])->property, "padding") == 0);
+    assert(card->rules != nullptr && card->rules->length == 5);
+
+    KatanaStyleRule *n_hover = card->rules->data[0];
+    assert(n_hover->base.type == KatanaRuleStyle && n_hover->declarations->length == 1);
+    KatanaStyleRule *n_title = card->rules->data[1];
+    assert(n_title->base.type == KatanaRuleStyle && n_title->declarations->length == 1);
+    KatanaStyleRule *n_span = card->rules->data[2];
+    assert(n_span->base.type == KatanaRuleStyle && n_span->declarations->length == 1);
+    KatanaMediaRule *n_med = card->rules->data[3];
+    assert(n_med->base.type == KatanaRuleMedia && n_med->rules->length == 2);
+    KatanaSupportsRule *n_sup = card->rules->data[4];
+    assert(n_sup->base.type == KatanaRuleSupports && n_sup->rules->length == 1);
+
+    KatanaStyleRule *a = out->stylesheet->rules.data[1];
+    assert(a->declarations->length == 2);
+    assert(a->rules->length == 1);
+    KatanaStyleRule *b = a->rules->data[0];
+    assert(b->declarations->length == 2);
+    assert(b->rules->length == 1);
+    KatanaStyleRule *bh = b->rules->data[0];
+    assert(bh->declarations->length == 1);
+
+    KatanaFontFaceRule *ff = out->stylesheet->rules.data[2];
+    assert(ff->base.type == KatanaRuleFontFace && ff->declarations->length == 2);
+
+    KatanaKeyframesRule *kf = out->stylesheet->rules.data[3];
+    assert(kf->base.type == KatanaRuleKeyframes && kf->keyframes->length == 2);
+
+    char *dumped = dump_to_string(out);
+    assert(dumped != nullptr);
+    assert(strstr(dumped, "&:hover") != nullptr);
+    assert(strstr(dumped, "> .title") != nullptr);
+    assert(strstr(dumped, ".meta span") != nullptr);
+    free(dumped);
+
+    katana_destroy_output(out);
+
+    /* Error recovery inside nested rule must not leak or corrupt outer decls */
+    KatanaOutput *err_out = parse_str(
+        ".wrap { color: red; &:hover { ;;; } margin: 2px; }",
+        KatanaParserModeStylesheet);
+    assert(err_out->stylesheet != nullptr && err_out->stylesheet->rules.length == 1);
+    KatanaStyleRule *wrap = err_out->stylesheet->rules.data[0];
+    assert(wrap->declarations->length == 2);
+    katana_destroy_output(err_out);
+}
+
 int main (void) {
     test_stylesheet_rules();
     test_fragment_modes();
@@ -1657,6 +1928,10 @@ int main (void) {
     test_any_unknown_and_functional_pseudos();
     test_specificity_pseudo_elements_host_and_saturation();
     test_page_keyframes_list_bang_calc_mq4_and_fragment_cols();
+    test_layer_and_supports_ast();
+    test_mq4_ranges_or_and_parens();
+    test_selectors4_has_nth_of_and_nesting_amp();
+    test_css_nesting();
     puts("All katana tests passed.");
     return 0;
 }

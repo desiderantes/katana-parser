@@ -99,10 +99,15 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 <mediaquery>"only"              {KATANA_TOKEN(KATANA_CSS_MEDIA_ONLY)}
 <mediaquery>"and"               {KATANA_TOKEN(KATANA_CSS_MEDIA_AND)}
 <mediaquery>"or"                {KATANA_TOKEN(KATANA_CSS_MEDIA_OR)}
+<mediaquery>"<="                {KATANA_TOKEN(KATANA_CSS_MEDIA_LE)}
+<mediaquery>">="                {KATANA_TOKEN(KATANA_CSS_MEDIA_GE)}
 
 <supports>"not"                 {KATANA_TOKEN(KATANA_CSS_SUPPORTS_NOT)}
 <supports>"and"                 {KATANA_TOKEN(KATANA_CSS_SUPPORTS_AND)}
 <supports>"or"                  {KATANA_TOKEN(KATANA_CSS_SUPPORTS_OR)}
+<supports>"selector("           {KATANA_TOKEN(KATANA_CSS_SUPPORTS_SELECTOR)}
+
+<nth>"of"                       {BEGIN(INITIAL); KATANA_TOKEN(KATANA_CSS_OF)}
 
 {string}                        {KATANA_TOKEN(KATANA_CSS_STRING)}
 {ident}                         {KATANA_TOKEN(KATANA_CSS_IDENT)}
@@ -119,6 +124,7 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 "@keyframes"                    |
 "@-webkit-keyframes"            {KATANA_TOKEN(KATANA_CSS_KEYFRAMES_SYM)}
 "@supports"                     {BEGIN(supports); KATANA_TOKEN(KATANA_CSS_SUPPORTS_SYM)}
+"@layer"                        {KATANA_TOKEN(KATANA_CSS_LAYER_SYM)}
 "@-internal-rule"               {KATANA_TOKEN(KATANA_INTERNAL_RULE_SYM)}
 "@-internal-decls"              {KATANA_TOKEN(KATANA_INTERNAL_DECLS_SYM)}
 "@-internal-decl"               {KATANA_TOKEN(KATANA_INTERNAL_DECL_SYM)}
@@ -169,6 +175,7 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 "where("                        {KATANA_TOKEN(KATANA_CSS_WHEREFUNCTION)}
 "cue("                          {KATANA_TOKEN(KATANA_CSS_CUEFUNCTION)}
 "not("                          {KATANA_TOKEN(KATANA_CSS_NOTFUNCTION)}
+"has("                          {KATANA_TOKEN(KATANA_CSS_HASFUNCTION)}
 "calc("                         |
 "-webkit-calc("                 {KATANA_TOKEN(KATANA_CSS_CALCFUNCTION)}
 "host("                         {KATANA_TOKEN(KATANA_CSS_HOSTFUNCTION)}
