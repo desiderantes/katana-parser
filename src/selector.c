@@ -398,10 +398,7 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
                     break;
             }
             if (cs->match != KatanaSelectorMatchAttributeSet) {
-                katana_string_append_characters(parser, "\"", string);
-                if (nullptr != cs->data->value)
-                    katana_string_append_characters(parser, cs->data->value, string);
-                katana_string_append_characters(parser, "\"", string);
+                katana_string_append_css_string(parser, cs->data->value, string);
                 if (cs->data->bits.attributeMatchType == KatanaAttributeMatchTypeCaseInsensitive)
                     katana_string_append_characters(parser, " i", string);
                 katana_string_append_characters(parser, "]", string);

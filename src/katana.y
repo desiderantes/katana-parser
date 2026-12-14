@@ -1155,6 +1155,7 @@ pseudo:
         $$ = katana_new_selector(parser);
         $$->match = KatanaSelectorMatchPseudoClass;
         katana_selector_set_argument(parser, $$, &$4);
+        katana_string_to_lowercase(parser, &$2);
         katana_selector_set_value(parser, $$, &$2);
         katana_selector_extract_pseudo_type($$);
         // CSSSelector::PseudoType type = $$->pseudoType();
@@ -1167,6 +1168,7 @@ pseudo:
         $$ = katana_new_selector(parser);
         $$->match = KatanaSelectorMatchPseudoClass;
         katana_selector_set_argument_with_number(parser, $$, $4, &$5);
+        katana_string_to_lowercase(parser, &$2);
         katana_selector_set_value(parser, $$, &$2);
         katana_selector_extract_pseudo_type($$);
     //     $$ = parser->createFloatingSelector();
@@ -1469,6 +1471,10 @@ function_token:
 
 function:
     function_token maybe_space expr closing_parenthesis { $$ = katana_new_function_value(parser, &$1, $3); }
+  | function_token maybe_space expr ',' maybe_space closing_parenthesis {
+        katana_value_list_add(parser, katana_new_operator_value(parser, ','), $3);
+        $$ = katana_new_function_value(parser, &$1, $3);
+    }
   | function_token maybe_space closing_parenthesis { $$ = katana_new_function_value(parser, &$1, NULL); }
   | function_token maybe_space expr_recovery closing_parenthesis { YYERROR; }
   ;
@@ -1483,17 +1489,12 @@ calc_func_term:
 calc_func_operator:
     space '+' space { $$ = '+'; }
   | space '-' space { $$ = '-'; }
-  | calc_maybe_space '*' maybe_space { $$ = '*'; }
-  | calc_maybe_space '/' maybe_space { $$ = '/'; }
-  ;
-
-calc_maybe_space:
-    /* empty */
-  | KATANA_CSS_WHITESPACE
+  | maybe_space '*' maybe_space { $$ = '*'; }
+  | maybe_space '/' maybe_space { $$ = '/'; }
   ;
 
 calc_func_paren_expr:
-    '(' maybe_space calc_func_expr calc_maybe_space closing_parenthesis {
+    '(' maybe_space calc_func_expr maybe_space closing_parenthesis {
 
         $$ = $3;
         katana_value_list_insert(parser, katana_new_operator_value(parser, '('), 0, $$);
@@ -1528,7 +1529,7 @@ calc_func_expr:
   ;
 
 calc_function:
-    KATANA_CSS_CALCFUNCTION maybe_space calc_func_expr calc_maybe_space closing_parenthesis { $$ = katana_new_function_value(parser, &$1, $3); }
+    KATANA_CSS_CALCFUNCTION maybe_space calc_func_expr maybe_space closing_parenthesis { $$ = katana_new_function_value(parser, &$1, $3); }
   | KATANA_CSS_CALCFUNCTION maybe_space expr_recovery closing_parenthesis { YYERROR; }
   ;
 

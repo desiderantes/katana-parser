@@ -140,6 +140,31 @@ void katana_string_append_string (struct KatanaInternalParser *parser,
     katana_string_append_len(parser, str->data, str->length, output);
 }
 
+void katana_string_append_css_string (struct KatanaInternalParser *parser,
+                                      const char *str,
+                                      KatanaParserString *output) {
+    katana_string_append_char(parser, '"', output);
+    if (nullptr != str) {
+        size_t backslashes = 0;
+        for (const char *p = str; *p != '\0'; ++p) {
+            if (*p == '\\') {
+                ++backslashes;
+                katana_string_append_char(parser, '\\', output);
+            } else {
+                if (*p == '"' && (backslashes % 2) == 0) {
+                    katana_string_append_char(parser, '\\', output);
+                }
+                backslashes = 0;
+                katana_string_append_char(parser, *p, output);
+            }
+        }
+        if ((backslashes % 2) != 0) {
+            katana_string_append_char(parser, '\\', output);
+        }
+    }
+    katana_string_append_char(parser, '"', output);
+}
+
 int katana_ascii_strcasecmp (const char *a, const char *b) {
     if (a == b) {
         return 0;

@@ -43,7 +43,6 @@
 //#undef	assert
 //#define assert(x)
 
-#define breakpoint
 #define KATANA_PARSER_STRING(literal) { literal, sizeof(literal) - 1, 0 }
 
 extern int katanaparse (void *scanner, struct KatanaInternalParser *parser);
@@ -122,7 +121,6 @@ KatanaOutput *katana_parse (const char *str, size_t len, KatanaParserMode mode) 
             return katana_parse_fragment(prefix.data, prefix.length, str, len, mode);
         }
         default:
-            katana_print("Whoops, not support yet!\n");
             return nullptr;
     }
 }
@@ -210,7 +208,6 @@ static KatanaOutput *katana_parse_buffer(yyconst char*bytes,
 
     yyscan_t scanner;
     if (katanalex_init(&scanner)) {
-        katana_print("no scanning today!\n");
         return nullptr;
     }
 
@@ -427,7 +424,7 @@ KatanaValue *katana_new_number_value (KatanaParser *parser, int sign, KatanaPars
     v->isInt = false;
     v->fValue = sign * value->val;
     v->unit = unit;
-    if (1 == sign) {
+    if (sign >= 0) {
         v->raw = katana_string_to_characters(parser, &value->raw);
     } else {
         v->raw = katana_string_to_characters_with_prefix_char(parser, &value->raw, '-');
@@ -562,14 +559,14 @@ void katana_parser_reset_declarations (KatanaParser *parser) {
 }
 
 KatanaRule *katana_new_media_rule (KatanaParser *parser, KatanaArray *medias, KatanaArray *rules) {
-    if (medias == nullptr || rules == nullptr)
+    if (medias == nullptr)
         return nullptr;
 
     KatanaMediaRule *rule = katana_parser_allocate(parser, sizeof(KatanaMediaRule));
     rule->base.name = "media";
     rule->base.type = KatanaRuleMedia;
     rule->medias = medias;
-    rule->rules = rules;
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
     return (KatanaRule *) rule;
 }
 
@@ -666,7 +663,6 @@ KatanaSelector *katana_new_selector (KatanaParser *parser) {
     selector->pseudo = KatanaPseudoNotParsed;
     selector->relation = 0;
     selector->specificity = 0;
-    selector->tag = nullptr;
     selector->tagHistory = nullptr;
 #if KATANA_PARSER_DEBUG
     katana_array_add(parser, selector, parser->parsed_selectors);
@@ -778,7 +774,7 @@ void katana_selector_set_value (KatanaParser *parser, KatanaSelector *selector, 
 
 void katana_selector_set_argument_with_number (KatanaParser *parser, KatanaSelector *selector, int sign,
                                                KatanaParserNumber *value) {
-    if (1 == sign) {
+    if (sign >= 0) {
         selector->data->argument = katana_string_to_characters(parser, &value->raw);
     } else {
         selector->data->argument = katana_string_to_characters_with_prefix_char(parser, &value->raw, '-');
@@ -968,7 +964,6 @@ void katana_print_stylesheet (KatanaParser *parser, KatanaStylesheet *sheet) {
 
 void katana_print_rule (KatanaParser *parser, KatanaRule *rule) {
     if (nullptr == rule) {
-        breakpoint;
         return;
     }
 
@@ -1004,12 +999,44 @@ void katana_print_rule (KatanaParser *parser, KatanaRule *rule) {
     }
 }
 
+static bool katana_uri_needs_quotes (const char *s) {
+    if (nullptr == s)
+        return false;
+    for (const unsigned char *p = (const unsigned char *) s; *p != '\0'; ++p) {
+        if (*p <= 0x20 || *p == 0x7f ||
+            *p == '"' || *p == '\'' || *p == '(' || *p == ')' || *p == '\\') {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void katana_append_uri_value (KatanaParser *parser, const char *uri, KatanaParserString *buffer) {
+    katana_string_append_characters(parser, "url(", buffer);
+    if (nullptr != uri) {
+        if (katana_uri_needs_quotes(uri)) {
+            katana_string_append_css_string(parser, uri, buffer);
+        } else {
+            katana_string_append_characters(parser, uri, buffer);
+        }
+    }
+    katana_string_append_char(parser, ')', buffer);
+}
+
 void katana_print_import_rule (KatanaParser *parser, KatanaImportRule *rule) {
     if (nullptr == rule)
         return;
 
     katana_print("@%s ", rule->base.name ? rule->base.name : "import");
-    katana_print("url(%s)", rule->href ? rule->href : "");
+    KatanaParserString uri_buf;
+    katana_string_init(parser, &uri_buf);
+    katana_append_uri_value(parser, rule->href, &uri_buf);
+    const char *uri = katana_string_to_characters(parser, &uri_buf);
+    katana_parser_deallocate(parser, (void *) uri_buf.data);
+    if (nullptr != uri) {
+        katana_print("%s", uri);
+        katana_parser_deallocate(parser, (void *) uri);
+    }
     if (nullptr != rule->medias && rule->medias->length > 0) {
         katana_print(" ");
         katana_print_media_list(parser, rule->medias);
@@ -1088,15 +1115,15 @@ void katana_print_media_query (KatanaParser *parser, KatanaMediaQuery *query) {
     if (nullptr == query->expressions || 0 == query->expressions->length) {
         if (nullptr != query->type) {
             katana_print("%s", query->type);
+        } else if (query->restrictor != KatanaMediaQueryRestrictorNone) {
+            katana_print("all");
         }
         return;
     }
 
-    if ((nullptr != query->type && katana_ascii_strcasecmp(query->type, "all") != 0) || query->restrictor !=
-        KatanaMediaQueryRestrictorNone) {
-        if (nullptr != query->type) {
-            katana_print("%s", query->type);
-        }
+    if ((nullptr != query->type && katana_ascii_strcasecmp(query->type, "all") != 0) ||
+        query->restrictor != KatanaMediaQueryRestrictorNone) {
+        katana_print("%s", nullptr != query->type ? query->type : "all");
         katana_print(" and ");
     }
 
@@ -1126,9 +1153,10 @@ void katana_print_media_rule (KatanaParser *parser, KatanaMediaRule *rule) {
     if (nullptr == rule)
         return;
 
-    katana_print("@%s ", rule->base.name ? rule->base.name : "media");
+    katana_print("@%s", rule->base.name ? rule->base.name : "media");
 
     if (nullptr != rule->medias && rule->medias->length > 0) {
+        katana_print(" ");
         katana_print_media_list(parser, rule->medias);
     }
 
@@ -1360,16 +1388,7 @@ static void katana_stringify_value_into (KatanaParser *parser, KatanaValue *valu
                 katana_string_append_characters(parser, value->string, buffer);
             break;
         case KATANA_VALUE_STRING:
-            katana_string_append_char(parser, '"', buffer);
-            if (value->string) {
-                for (const char *p = value->string; *p != '\0'; ++p) {
-                    if (*p == '"' || *p == '\\') {
-                        katana_string_append_char(parser, '\\', buffer);
-                    }
-                    katana_string_append_char(parser, *p, buffer);
-                }
-            }
-            katana_string_append_char(parser, '"', buffer);
+            katana_string_append_css_string(parser, value->string, buffer);
             break;
         case KATANA_VALUE_PARSER_FUNCTION:
             if (value->function) {
@@ -1409,10 +1428,7 @@ static void katana_stringify_value_into (KatanaParser *parser, KatanaValue *valu
                 katana_string_append_characters(parser, value->string, buffer);
             break;
         case KATANA_VALUE_URI:
-            katana_string_append_characters(parser, "url(", buffer);
-            if (value->string)
-                katana_string_append_characters(parser, value->string, buffer);
-            katana_string_append_char(parser, ')', buffer);
+            katana_append_uri_value(parser, value->string, buffer);
             break;
         default:
             break;
