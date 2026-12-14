@@ -62,6 +62,10 @@ typedef struct KatanaInternalParser {
     KatanaSourcePosition *position;
     int cursor_line;
     int cursor_column;
+    int prev_sig_token;
+    int brace_depth;
+    bool has_non_import_rule;
+    bool has_non_namespace_rule;
     KatanaParserString default_namespace;
 } KatanaParser;
 
@@ -197,6 +201,12 @@ KatanaParserString katana_container_style_prop_to_string (KatanaParser *parser, 
                                                           KatanaArray *values, bool important);
 
 KatanaParserString katana_media_query_exp_to_string(KatanaParser * parser, KatanaMediaQueryExp * exp);
+
+KatanaParserString katana_general_func_to_string (KatanaParser *parser, const KatanaParserString *fn,
+                                                  KatanaArray *values);
+
+KatanaValue *katana_new_keyframe_timeline_value (KatanaParser *parser, const KatanaParserString *name,
+                                                 int sign, const KatanaParserNumber *pct);
 
 KatanaParserString katana_format_pseudo_arg (KatanaParser *parser, const KatanaParserString *str, bool is_string);
 

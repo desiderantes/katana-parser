@@ -143,23 +143,24 @@ void katana_string_append_string (struct KatanaInternalParser *parser,
 void katana_string_append_css_string (struct KatanaInternalParser *parser,
                                       const char *str,
                                       KatanaParserString *output) {
+    static const char kHexDigits[] = "0123456789abcdef";
     katana_string_append_char(parser, '"', output);
     if (nullptr != str) {
-        size_t backslashes = 0;
-        for (const char *p = str; *p != '\0'; ++p) {
-            if (*p == '\\') {
-                ++backslashes;
+        for (const unsigned char *p = (const unsigned char *) str; *p != '\0'; ++p) {
+            unsigned char c = *p;
+            if (c == '\\' || c == '"') {
                 katana_string_append_char(parser, '\\', output);
-            } else {
-                if (*p == '"' && (backslashes % 2) == 0) {
-                    katana_string_append_char(parser, '\\', output);
+                katana_string_append_char(parser, (char) c, output);
+            } else if ((c >= 0x01 && c <= 0x1f) || c == 0x7f) {
+                katana_string_append_char(parser, '\\', output);
+                if (c >= 0x10) {
+                    katana_string_append_char(parser, kHexDigits[(unsigned) c >> 4u], output);
                 }
-                backslashes = 0;
-                katana_string_append_char(parser, *p, output);
+                katana_string_append_char(parser, kHexDigits[(unsigned) c & 0x0fu], output);
+                katana_string_append_char(parser, ' ', output);
+            } else {
+                katana_string_append_char(parser, (char) c, output);
             }
-        }
-        if ((backslashes % 2) != 0) {
-            katana_string_append_char(parser, '\\', output);
         }
     }
     katana_string_append_char(parser, '"', output);

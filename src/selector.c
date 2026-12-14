@@ -431,6 +431,8 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
                 katana_string_append_css_string(parser, cs->data->value, string);
                 if (cs->data->bits.attributeMatchType == KatanaAttributeMatchTypeCaseInsensitive)
                     katana_string_append_characters(parser, " i", string);
+                else if (cs->data->bits.attributeMatchType == KatanaAttributeMatchTypeCaseSensitiveExplicit)
+                    katana_string_append_characters(parser, " s", string);
                 katana_string_append_characters(parser, "]", string);
             }
         }
@@ -464,6 +466,9 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
             case KatanaSelectorRelationShadowPseudo: {
                 return katana_build_relation_selector_string(parser, nullptr, string, next, tagHistory);
             }
+            case KatanaSelectorRelationColumn: {
+                return katana_build_relation_selector_string(parser, " || ", string, next, tagHistory);
+            }
         }
     } else {
         switch (cs->relation) {
@@ -478,6 +483,9 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
                 break;
             case KatanaSelectorRelationShadowDeep:
                 katana_string_prepend_characters(parser, "/deep/ ", string);
+                break;
+            case KatanaSelectorRelationColumn:
+                katana_string_prepend_characters(parser, "|| ", string);
                 break;
             default:
                 break;

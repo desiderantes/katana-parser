@@ -55,6 +55,8 @@
 
 #define YY_USER_ACTION \
         yycolumn = katana_update_location(parser, yylloc, yytext, (size_t) yyleng, yycolumn, yylineno);
+
+static bool katana_should_emit_nested_ident(void *parser_ptr, yyscan_t yyscanner);
 %}
 
 %s mediaquery
@@ -69,6 +71,8 @@ nmstart         [_a-z]|{nonascii}|{escape}
 nmchar          [_a-z0-9-]|{nonascii}|{escape}
 string1         \"([^\x00\n\r\f\\"]|\\{nl}|{escape})*\"
 string2         \'([^\x00\n\r\f\\']|\\{nl}|{escape})*\'
+badstring1      \"([^\x00\n\r\f\\"]|\\{nl}|{escape})*
+badstring2      \'([^\x00\n\r\f\\']|\\{nl}|{escape})*
 hexcolor        {h}{3}|{h}{4}|{h}{6}|{h}{8}
 
 customident     --{nmchar}*
@@ -97,6 +101,7 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 "^="                            {KATANA_TOKEN(KATANA_CSS_BEGINSWITH)}
 "$="                            {KATANA_TOKEN(KATANA_CSS_ENDSWITH)}
 "*="                            {KATANA_TOKEN(KATANA_CSS_CONTAINS)}
+"||"                            {KATANA_TOKEN(KATANA_CSS_COLUMN_COMBINATOR)}
 
 <mediaquery>"not"               {KATANA_TOKEN(KATANA_CSS_MEDIA_NOT)}
 <mediaquery>"only"              {KATANA_TOKEN(KATANA_CSS_MEDIA_ONLY)}
@@ -119,8 +124,17 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 <nth>"of"                       {yy_pop_state(yyscanner); KATANA_TOKEN(KATANA_CSS_OF)}
 
 {string}                        {KATANA_TOKEN(KATANA_CSS_STRING)}
+{badstring1}\n                  {yyless(yyleng - 1); KATANA_TOKEN(KATANA_CSS_BAD_STRING)}
+{badstring2}\n                  {yyless(yyleng - 1); KATANA_TOKEN(KATANA_CSS_BAD_STRING)}
+{badstring1}                    {KATANA_TOKEN(KATANA_CSS_STRING)}
+{badstring2}                    {KATANA_TOKEN(KATANA_CSS_STRING)}
 {customident}                   {KATANA_TOKEN(KATANA_CSS_CUSTOM_IDENT)}
-{ident}                         {KATANA_TOKEN(KATANA_CSS_IDENT)}
+{ident}                         {
+                                    int tok = (YY_START == INITIAL && katana_should_emit_nested_ident(parser, yyscanner))
+                                                  ? KATANA_CSS_NESTED_IDENT
+                                                  : KATANA_CSS_IDENT;
+                                    KATANA_TOKEN(tok)
+                                }
 <nth>{nth}                      {KATANA_TOKEN(KATANA_CSS_NTH)}
 
 "#"{h}+                         {KATANA_TOKEN(KATANA_CSS_HEX)}
@@ -226,6 +240,8 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 
 "url("{w}{string}{w}")"         {KATANA_TOKEN(KATANA_CSS_URI)}
 "url("{w}{url}{w}")"            {KATANA_TOKEN(KATANA_CSS_URI)}
+"url("/({w}{string}{w}[^ \t\r\n\f)]) {KATANA_TOKEN(KATANA_CSS_FUNCTION)}
+"url("{w}[^\n"')\\]*[^ \t\r\n\f"'()\\]+{w}[^)]*\) {KATANA_TOKEN(KATANA_CSS_BAD_URL)}
 "any("                          {KATANA_TOKEN(KATANA_CSS_ANYFUNCTION)}
 "is("                           {KATANA_TOKEN(KATANA_CSS_ISFUNCTION)}
 "where("                        {KATANA_TOKEN(KATANA_CSS_WHEREFUNCTION)}
@@ -253,13 +269,16 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 "sqrt("                         |
 "hypot("                        |
 "log("                          |
-"exp("                          {KATANA_TOKEN(KATANA_CSS_MATHFUNCTION)}
+"exp("                          |
+"calc-size("                    {KATANA_TOKEN(KATANA_CSS_MATHFUNCTION)}
+"var("                          {KATANA_TOKEN(KATANA_CSS_VARFUNCTION)}
+"if("                           {KATANA_TOKEN(KATANA_CSS_IFFUNCTION)}
 "host("                         {KATANA_TOKEN(KATANA_CSS_HOSTFUNCTION)}
 "host-context("                 {KATANA_TOKEN(KATANA_CSS_HOSTCONTEXTFUNCTION)}
-<INITIAL,supports>"nth-child("           |
-<INITIAL,supports>"nth-last-child("      |
-<INITIAL,supports>"nth-of-type("         |
-<INITIAL,supports>"nth-last-of-type("    {yy_push_state(nth, yyscanner); KATANA_TOKEN(KATANA_CSS_FUNCTION)}
+<INITIAL,mediaquery,supports>"nth-child("        |
+<INITIAL,mediaquery,supports>"nth-last-child("   |
+<INITIAL,mediaquery,supports>"nth-of-type("      |
+<INITIAL,mediaquery,supports>"nth-last-of-type(" {yy_push_state(nth, yyscanner); KATANA_TOKEN(KATANA_CSS_FUNCTION)}
 {ident}"("                      {KATANA_TOKEN(KATANA_CSS_FUNCTION)}
 
 U\+{range}                      {KATANA_TOKEN(KATANA_CSS_UNICODERANGE)}
@@ -280,4 +299,76 @@ void *katanaalloc(yy_size_t size, yyscan_t yyscanner)
 {
     (void)yyscanner;
     return calloc(1, size);
+}
+
+static bool katana_should_emit_nested_ident(void *parser_ptr, yyscan_t yyscanner)
+{
+    KatanaParser *p = parser_ptr;
+    if (nullptr == p || p->brace_depth <= 0)
+        return false;
+    if (p->prev_sig_token != '{' && p->prev_sig_token != ';' && p->prev_sig_token != '}')
+        return false;
+
+    struct yyguts_t *yyg = (struct yyguts_t *) yyscanner;
+    if (nullptr == YY_CURRENT_BUFFER_LVALUE)
+        return false;
+
+    const char *base = yyg->yy_c_buf_p;
+    const char *end = &YY_CURRENT_BUFFER_LVALUE->yy_ch_buf[yyg->yy_n_chars];
+    if (nullptr == base || base >= end)
+        return false;
+
+    size_t rem = (size_t) (end - base);
+    int paren = 0;
+    int bracket = 0;
+    for (size_t i = 0; i < rem; ++i) {
+        char c = (i == 0) ? yyg->yy_hold_char : base[i];
+        if (c == '/' && i + 1 < rem) {
+            char next = base[i + 1];
+            if (next == '*') {
+                i += 2;
+                while (i + 1 < rem && !(base[i] == '*' && base[i + 1] == '/'))
+                    ++i;
+                if (i + 1 < rem)
+                    ++i;
+                continue;
+            }
+        }
+        if (c == '"' || c == '\'') {
+            char quote = c;
+            ++i;
+            while (i < rem) {
+                char sc = base[i];
+                if (sc == '\\' && i + 1 < rem) {
+                    i += 2;
+                    continue;
+                }
+                if (sc == quote || sc == '\n')
+                    break;
+                ++i;
+            }
+            continue;
+        }
+        if (c == '\\' && i + 1 < rem) {
+            ++i;
+            continue;
+        }
+        if (c == '(') {
+            ++paren;
+        } else if (c == ')') {
+            if (paren > 0)
+                --paren;
+        } else if (c == '[') {
+            ++bracket;
+        } else if (c == ']') {
+            if (bracket > 0)
+                --bracket;
+        } else if (paren == 0 && bracket == 0) {
+            if (c == '{')
+                return true;
+            if (c == ';' || c == '}')
+                return false;
+        }
+    }
+    return false;
 }

@@ -83,7 +83,7 @@ static inline double katana_characters_to_double (const char *data, size_t lengt
 
 static inline bool katana_is_html_space (char c);
 
-static inline char *katana_normalize_text (yy_size_t *length, char *origin_text, yy_size_t origin_length, int tok);
+static inline char *katana_normalize_text (KatanaParser *parser, yy_size_t *length, char *origin_text, yy_size_t origin_length, int tok);
 
 #ifdef KATANA_FLEX_DEBUG
 #if KATANA_FLEX_DEBUG
@@ -103,15 +103,26 @@ static const char *katana_token_string (int tok);
 int katana_tokenize (KATANASTYPE *lval,
                      [[maybe_unused]] KATANALTYPE *loc,
                      yyscan_t scanner,
-                     [[maybe_unused]] KatanaParser *parser,
+                     KatanaParser *parser,
                      int tok) {
     char *origin_text = katanaget_text(scanner);
     int raw_len = katanaget_leng(scanner);
     yy_size_t orig_len = raw_len > 0 ? (yy_size_t) raw_len : 0;
 
+    if (nullptr != parser) {
+        if (tok == '{') {
+            parser->brace_depth++;
+        } else if (tok == '}' && parser->brace_depth > 0) {
+            parser->brace_depth--;
+        }
+        if (tok != KATANA_CSS_WHITESPACE) {
+            parser->prev_sig_token = tok;
+        }
+    }
+
     yy_size_t len = 0;
 
-    char *text = katana_normalize_text(&len, origin_text, orig_len, tok);
+    char *text = katana_normalize_text(parser, &len, origin_text, orig_len, tok);
 
 #ifdef KATANA_FLEX_DEBUG
 #if KATANA_FLEX_DEBUG
@@ -129,9 +140,13 @@ int katana_tokenize (KATANASTYPE *lval,
         case KATANA_CSS_BEGINSWITH:
         case KATANA_CSS_ENDSWITH:
         case KATANA_CSS_CONTAINS:
+        case KATANA_CSS_COLUMN_COMBINATOR:
+        case KATANA_CSS_BAD_STRING:
+        case KATANA_CSS_BAD_URL:
             break;
         case KATANA_CSS_STRING:
         case KATANA_CSS_CUSTOM_IDENT:
+        case KATANA_CSS_NESTED_IDENT:
         case KATANA_CSS_IDENT:
         case KATANA_CSS_NTH:
 
@@ -156,6 +171,8 @@ int katana_tokenize (KATANASTYPE *lval,
         case KATANA_CSS_CONTAINER_STYLE:
         case KATANA_CSS_CALCFUNCTION:
         case KATANA_CSS_MATHFUNCTION:
+        case KATANA_CSS_VARFUNCTION:
+        case KATANA_CSS_IFFUNCTION:
         case KATANA_CSS_HOSTFUNCTION:
         case KATANA_CSS_HOSTCONTEXTFUNCTION:
         case KATANA_CSS_UNICODERANGE:
@@ -301,17 +318,114 @@ int katana_tokenize (KATANASTYPE *lval,
  *
  *  @return normalized text
  */
-static inline char *katana_normalize_text (yy_size_t *length, char *origin_text, yy_size_t origin_length, int tok) {
+static int katana_hex_digit (char c) {
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return 10 + (c - 'a');
+    if (c >= 'A' && c <= 'F')
+        return 10 + (c - 'A');
+    return -1;
+}
+
+static size_t katana_encode_utf8 (uint32_t cp, char *dst) {
+    if (cp == 0 || cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu))
+        cp = 0xFFFDu;
+    if (cp <= 0x7Fu) {
+        dst[0] = (char) cp;
+        return 1;
+    }
+    if (cp <= 0x7FFu) {
+        dst[0] = (char) (0xC0u | (cp >> 6u));
+        dst[1] = (char) (0x80u | (cp & 0x3Fu));
+        return 2;
+    }
+    if (cp <= 0xFFFFu) {
+        dst[0] = (char) (0xE0u | (cp >> 12u));
+        dst[1] = (char) (0x80u | ((cp >> 6u) & 0x3Fu));
+        dst[2] = (char) (0x80u | (cp & 0x3Fu));
+        return 3;
+    }
+    dst[0] = (char) (0xF0u | (cp >> 18u));
+    dst[1] = (char) (0x80u | ((cp >> 12u) & 0x3Fu));
+    dst[2] = (char) (0x80u | ((cp >> 6u) & 0x3Fu));
+    dst[3] = (char) (0x80u | (cp & 0x3Fu));
+    return 4;
+}
+
+static char *katana_decode_css_escapes (KatanaParser *parser, char *src, yy_size_t *length, bool is_string) {
+    yy_size_t len = *length;
+    if (nullptr == parser || nullptr == src || len == 0 || memchr(src, '\\', len) == nullptr)
+        return src;
+
+    size_t alloc_cap = len * 2 + 1;
+    char *out = katana_parser_allocate(parser, alloc_cap);
+    size_t out_len = 0;
+
+    for (yy_size_t i = 0; i < len; ++i) {
+        if (src[i] != '\\') {
+            out[out_len++] = src[i];
+            continue;
+        }
+        if (i + 1 >= len) {
+            if (!is_string)
+                out_len += katana_encode_utf8(0xFFFDu, out + out_len);
+            break;
+        }
+        char next = src[i + 1];
+        if (is_string && next == '\n') {
+            ++i;
+            continue;
+        }
+        int d = katana_hex_digit(next);
+        if (d >= 0) {
+            uint32_t cp = (uint32_t) d;
+            yy_size_t j = i + 2;
+            int digits = 1;
+            while (j < len && digits < 6) {
+                int nd = katana_hex_digit(src[j]);
+                if (nd < 0)
+                    break;
+                cp = (cp << 4u) | (uint32_t) nd;
+                ++j;
+                ++digits;
+            }
+            if (j < len && katana_is_html_space(src[j]))
+                ++j;
+            out_len += katana_encode_utf8(cp, out + out_len);
+            i = j - 1;
+        } else {
+            out[out_len++] = next;
+            ++i;
+        }
+    }
+    out[out_len] = '\0';
+    *length = out_len;
+    return out;
+}
+
+static inline char *katana_normalize_text (KatanaParser *parser, yy_size_t *length, char *origin_text, yy_size_t origin_length, int tok) {
     char *start = origin_text;
     yy_size_t l = origin_length;
     switch (tok) {
         case KATANA_CSS_STRING:
-            l--;
-            [[fallthrough]];
+            if (l >= 2 && start[l - 1] == start[0]) {
+                l--;
+            }
+            if (l >= 1) {
+                start++;
+                l--;
+            }
+            start = katana_decode_css_escapes(parser, start, &l, true);
+            break;
         case KATANA_CSS_HEX:
         case KATANA_CSS_IDSEL:
-            start++;
-            l--;
+            if (l >= 1) {
+                start++;
+                l--;
+            }
+            if (tok == KATANA_CSS_IDSEL)
+                start = katana_decode_css_escapes(parser, start, &l, false);
             break;
         case KATANA_CSS_URI:
             // "url("{w}{string}{w}")"
@@ -328,10 +442,20 @@ static inline char *katana_normalize_text (yy_size_t *length, char *origin_text,
             }
             while (l && katana_is_html_space(start[l - 1]))
                 --l;
+            bool uri_quoted = false;
             if (l >= 2 && (*start == '"' || *start == '\'') && start[l - 1] == *start) {
                 ++start;
                 l -= 2;
+                uri_quoted = true;
             }
+            start = katana_decode_css_escapes(parser, start, &l, uri_quoted);
+            break;
+        case KATANA_CSS_IDENT:
+        case KATANA_CSS_NESTED_IDENT:
+        case KATANA_CSS_CUSTOM_IDENT:
+        case KATANA_CSS_FUNCTION:
+        case KATANA_CSS_ATKEYWORD:
+            start = katana_decode_css_escapes(parser, start, &l, false);
             break;
         default:
             break;
@@ -469,8 +593,9 @@ static const char *const katana_token_table[] = {
     "TOKEN_EOF", "LOWEST_PREC", "UNIMPORTANT_TOK",
     "KATANA_CSS_SGML_CD", "KATANA_CSS_WHITESPACE", "KATANA_CSS_INCLUDES",
     "KATANA_CSS_DASHMATCH", "KATANA_CSS_BEGINSWITH", "KATANA_CSS_ENDSWITH",
-    "KATANA_CSS_CONTAINS", "KATANA_CSS_STRING", "KATANA_CSS_IDENT",
-    "KATANA_CSS_CUSTOM_IDENT",
+    "KATANA_CSS_CONTAINS", "KATANA_CSS_COLUMN_COMBINATOR",
+    "KATANA_CSS_STRING", "KATANA_CSS_BAD_STRING", "KATANA_CSS_BAD_URL",
+    "KATANA_CSS_IDENT", "KATANA_CSS_CUSTOM_IDENT", "KATANA_CSS_NESTED_IDENT",
     "KATANA_CSS_NTH", "KATANA_CSS_OF", "KATANA_CSS_HEX", "KATANA_CSS_IDSEL", "KATANA_CSS_IMPORT_SYM",
     "KATANA_CSS_PAGE_SYM",
     "KATANA_CSS_MEDIA_SYM", "KATANA_CSS_SUPPORTS_SYM", "KATANA_CSS_LAYER_SYM",
@@ -519,6 +644,7 @@ static const char *const katana_token_table[] = {
     "KATANA_CSS_CUEFUNCTION", "KATANA_CSS_NOTFUNCTION",
     "KATANA_CSS_HASFUNCTION",
     "KATANA_CSS_CALCFUNCTION", "KATANA_CSS_MATHFUNCTION",
+    "KATANA_CSS_VARFUNCTION", "KATANA_CSS_IFFUNCTION",
     "KATANA_CSS_HOSTFUNCTION",
     "KATANA_CSS_HOSTCONTEXTFUNCTION", "KATANA_CSS_UNICODERANGE"
 };

@@ -100,7 +100,8 @@ typedef enum : uint8_t {
     KatanaSelectorRelationDirectAdjacent, // + combinator
     KatanaSelectorRelationIndirectAdjacent, // ~ combinator
     KatanaSelectorRelationShadowPseudo, // Special case of shadow DOM pseudo elements / shadow pseudo element
-    KatanaSelectorRelationShadowDeep // /shadow-deep/ combinator
+    KatanaSelectorRelationShadowDeep, // /shadow-deep/ combinator
+    KatanaSelectorRelationColumn // || column combinator
 } KatanaSelectorRelation;
 
 typedef enum : uint8_t {
@@ -227,6 +228,7 @@ typedef enum : uint8_t {
 typedef enum : uint8_t {
     KatanaAttributeMatchTypeCaseSensitive,
     KatanaAttributeMatchTypeCaseInsensitive,
+    KatanaAttributeMatchTypeCaseSensitiveExplicit,
 } KatanaAttributeMatchType;
 
 typedef enum : uint8_t {
