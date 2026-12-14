@@ -33,6 +33,8 @@
 %option noyyalloc
 %option nounput
 %option noinput
+%option stack
+%option noyy_top_state
 
 %top{
 #include "katana.tab.h"
@@ -69,6 +71,7 @@ string1         \"([^\x00\n\r\f\\"]|\\{nl}|{escape})*\"
 string2         \'([^\x00\n\r\f\\']|\\{nl}|{escape})*\'
 hexcolor        {h}{3}|{h}{4}|{h}{6}|{h}{8}
 
+customident     --{nmchar}*
 ident           (--|-?{nmstart}){nmchar}*
 name            {nmchar}+
 num             ([0-9]+|[0-9]*"."[0-9]+)(e[\+-]?[0-9]+)?
@@ -101,15 +104,22 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 <mediaquery>"or"                {KATANA_TOKEN(KATANA_CSS_MEDIA_OR)}
 <mediaquery>"<="                {KATANA_TOKEN(KATANA_CSS_MEDIA_LE)}
 <mediaquery>">="                {KATANA_TOKEN(KATANA_CSS_MEDIA_GE)}
+<mediaquery>"layer"             {KATANA_TOKEN(KATANA_CSS_IMPORT_LAYER)}
+<mediaquery>"layer("            {KATANA_TOKEN(KATANA_CSS_IMPORT_LAYER_FUNC)}
+<mediaquery>"supports("         {KATANA_TOKEN(KATANA_CSS_IMPORT_SUPPORTS)}
+<mediaquery>"style("            {KATANA_TOKEN(KATANA_CSS_CONTAINER_STYLE)}
 
 <supports>"not"                 {KATANA_TOKEN(KATANA_CSS_SUPPORTS_NOT)}
 <supports>"and"                 {KATANA_TOKEN(KATANA_CSS_SUPPORTS_AND)}
 <supports>"or"                  {KATANA_TOKEN(KATANA_CSS_SUPPORTS_OR)}
-<supports>"selector("           {KATANA_TOKEN(KATANA_CSS_SUPPORTS_SELECTOR)}
+<mediaquery,supports>"selector("    {KATANA_TOKEN(KATANA_CSS_SUPPORTS_SELECTOR)}
+<mediaquery,supports>"font-tech("   {KATANA_TOKEN(KATANA_CSS_SUPPORTS_FONT_TECH)}
+<mediaquery,supports>"font-format(" {KATANA_TOKEN(KATANA_CSS_SUPPORTS_FONT_FORMAT)}
 
-<nth>"of"                       {BEGIN(INITIAL); KATANA_TOKEN(KATANA_CSS_OF)}
+<nth>"of"                       {yy_pop_state(yyscanner); KATANA_TOKEN(KATANA_CSS_OF)}
 
 {string}                        {KATANA_TOKEN(KATANA_CSS_STRING)}
+{customident}                   {KATANA_TOKEN(KATANA_CSS_CUSTOM_IDENT)}
 {ident}                         {KATANA_TOKEN(KATANA_CSS_IDENT)}
 <nth>{nth}                      {KATANA_TOKEN(KATANA_CSS_NTH)}
 
@@ -117,6 +127,7 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 "#"{ident}                      {KATANA_TOKEN(KATANA_CSS_IDSEL)}
 
 "@import"                       {BEGIN(mediaquery); KATANA_TOKEN(KATANA_CSS_IMPORT_SYM)}
+"@page"                         {KATANA_TOKEN(KATANA_CSS_PAGE_SYM)}
 "@media"                        {BEGIN(mediaquery); KATANA_TOKEN(KATANA_CSS_MEDIA_SYM)}
 "@font-face"                    {KATANA_TOKEN(KATANA_CSS_FONT_FACE_SYM)}
 "@charset"                      {KATANA_TOKEN(KATANA_CSS_CHARSET_SYM)}
@@ -125,6 +136,15 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 "@-webkit-keyframes"            {KATANA_TOKEN(KATANA_CSS_KEYFRAMES_SYM)}
 "@supports"                     {BEGIN(supports); KATANA_TOKEN(KATANA_CSS_SUPPORTS_SYM)}
 "@layer"                        {KATANA_TOKEN(KATANA_CSS_LAYER_SYM)}
+"@container"                    {BEGIN(mediaquery); KATANA_TOKEN(KATANA_CSS_CONTAINER_SYM)}
+"@scope"                        {KATANA_TOKEN(KATANA_CSS_SCOPE_SYM)}
+"@property"                     {KATANA_TOKEN(KATANA_CSS_PROPERTY_SYM)}
+"@starting-style"               {KATANA_TOKEN(KATANA_CSS_STARTING_STYLE_SYM)}
+"@counter-style"                {KATANA_TOKEN(KATANA_CSS_COUNTER_STYLE_SYM)}
+"@position-try"                 {KATANA_TOKEN(KATANA_CSS_POSITION_TRY_SYM)}
+"@view-transition"              {KATANA_TOKEN(KATANA_CSS_VIEW_TRANSITION_SYM)}
+"@font-palette-values"          {KATANA_TOKEN(KATANA_CSS_FONT_PALETTE_VALUES_SYM)}
+"@font-feature-values"          {KATANA_TOKEN(KATANA_CSS_FONT_FEATURE_VALUES_SYM)}
 "@-internal-rule"               {KATANA_TOKEN(KATANA_INTERNAL_RULE_SYM)}
 "@-internal-decls"              {KATANA_TOKEN(KATANA_INTERNAL_DECLS_SYM)}
 "@-internal-decl"               {KATANA_TOKEN(KATANA_INTERNAL_DECL_SYM)}
@@ -162,6 +182,42 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 {num}dpi                        {KATANA_TOKEN(KATANA_CSS_DPI)}
 {num}dpcm                       {KATANA_TOKEN(KATANA_CSS_DPCM)}
 {num}fr                         {KATANA_TOKEN(KATANA_CSS_FR)}
+{num}svmin                      {KATANA_TOKEN(KATANA_CSS_SVMIN)}
+{num}svmax                      {KATANA_TOKEN(KATANA_CSS_SVMAX)}
+{num}lvmin                      {KATANA_TOKEN(KATANA_CSS_LVMIN)}
+{num}lvmax                      {KATANA_TOKEN(KATANA_CSS_LVMAX)}
+{num}dvmin                      {KATANA_TOKEN(KATANA_CSS_DVMIN)}
+{num}dvmax                      {KATANA_TOKEN(KATANA_CSS_DVMAX)}
+{num}cqmin                      {KATANA_TOKEN(KATANA_CSS_CQMIN)}
+{num}cqmax                      {KATANA_TOKEN(KATANA_CSS_CQMAX)}
+{num}rcap                       {KATANA_TOKEN(KATANA_CSS_RCAP)}
+{num}svw                        {KATANA_TOKEN(KATANA_CSS_SVW)}
+{num}svh                        {KATANA_TOKEN(KATANA_CSS_SVH)}
+{num}svi                        {KATANA_TOKEN(KATANA_CSS_SVI)}
+{num}svb                        {KATANA_TOKEN(KATANA_CSS_SVB)}
+{num}lvw                        {KATANA_TOKEN(KATANA_CSS_LVW)}
+{num}lvh                        {KATANA_TOKEN(KATANA_CSS_LVH)}
+{num}lvi                        {KATANA_TOKEN(KATANA_CSS_LVI)}
+{num}lvb                        {KATANA_TOKEN(KATANA_CSS_LVB)}
+{num}dvw                        {KATANA_TOKEN(KATANA_CSS_DVW)}
+{num}dvh                        {KATANA_TOKEN(KATANA_CSS_DVH)}
+{num}dvi                        {KATANA_TOKEN(KATANA_CSS_DVI)}
+{num}dvb                        {KATANA_TOKEN(KATANA_CSS_DVB)}
+{num}cqw                        {KATANA_TOKEN(KATANA_CSS_CQW)}
+{num}cqh                        {KATANA_TOKEN(KATANA_CSS_CQH)}
+{num}cqi                        {KATANA_TOKEN(KATANA_CSS_CQI)}
+{num}cqb                        {KATANA_TOKEN(KATANA_CSS_CQB)}
+{num}rlh                        {KATANA_TOKEN(KATANA_CSS_RLH)}
+{num}cap                        {KATANA_TOKEN(KATANA_CSS_CAP)}
+{num}rex                        {KATANA_TOKEN(KATANA_CSS_REX)}
+{num}rch                        {KATANA_TOKEN(KATANA_CSS_RCH)}
+{num}ric                        {KATANA_TOKEN(KATANA_CSS_RIC)}
+{num}vi                         {KATANA_TOKEN(KATANA_CSS_VI)}
+{num}vb                         {KATANA_TOKEN(KATANA_CSS_VB)}
+{num}lh                         {KATANA_TOKEN(KATANA_CSS_LH)}
+{num}ic                         {KATANA_TOKEN(KATANA_CSS_IC)}
+{num}q                          {KATANA_TOKEN(KATANA_CSS_Q)}
+{num}x                          {KATANA_TOKEN(KATANA_CSS_X)}
 {num}%                          {KATANA_TOKEN(KATANA_CSS_PERCENTAGE)}
 {intnum}                        {KATANA_TOKEN(KATANA_CSS_INTEGER)}
 {num}                           {KATANA_TOKEN(KATANA_CSS_FLOATTOKEN)}
@@ -178,12 +234,32 @@ nth             [\+-]?{intnum}*n([\t \r\n\f]*[\+-][\t \r\n\f]*{intnum})?
 "has("                          {KATANA_TOKEN(KATANA_CSS_HASFUNCTION)}
 "calc("                         |
 "-webkit-calc("                 {KATANA_TOKEN(KATANA_CSS_CALCFUNCTION)}
+"min("                          |
+"max("                          |
+"clamp("                        |
+"round("                        |
+"mod("                          |
+"rem("                          |
+"abs("                          |
+"sign("                         |
+"sin("                          |
+"cos("                          |
+"tan("                          |
+"asin("                         |
+"acos("                         |
+"atan("                         |
+"atan2("                        |
+"pow("                          |
+"sqrt("                         |
+"hypot("                        |
+"log("                          |
+"exp("                          {KATANA_TOKEN(KATANA_CSS_MATHFUNCTION)}
 "host("                         {KATANA_TOKEN(KATANA_CSS_HOSTFUNCTION)}
 "host-context("                 {KATANA_TOKEN(KATANA_CSS_HOSTCONTEXTFUNCTION)}
-<INITIAL>"nth-child("           |
-<INITIAL>"nth-last-child("      |
-<INITIAL>"nth-of-type("         |
-<INITIAL>"nth-last-of-type("    {BEGIN(nth); KATANA_TOKEN(KATANA_CSS_FUNCTION)}
+<INITIAL,supports>"nth-child("           |
+<INITIAL,supports>"nth-last-child("      |
+<INITIAL,supports>"nth-of-type("         |
+<INITIAL,supports>"nth-last-of-type("    {yy_push_state(nth, yyscanner); KATANA_TOKEN(KATANA_CSS_FUNCTION)}
 {ident}"("                      {KATANA_TOKEN(KATANA_CSS_FUNCTION)}
 
 U\+{range}                      {KATANA_TOKEN(KATANA_CSS_UNICODERANGE)}
@@ -191,10 +267,10 @@ U\+{h}{1,6}-{h}{1,6}            {KATANA_TOKEN(KATANA_CSS_UNICODERANGE)}
 
 <mediaquery,supports>"{"        |
 <mediaquery,supports>";"        {BEGIN(INITIAL); KATANA_TOKEN(*yytext)}
-<nth>")"                        |
+<nth>")"                        {yy_pop_state(yyscanner); KATANA_TOKEN((unsigned char) *yytext)}
 <nth>";"                        |
 <nth>"{"                        |
-<nth>"}"                        {BEGIN(INITIAL); KATANA_TOKEN((unsigned char) *yytext)}
+<nth>"}"                        {while (yyg->yy_start_stack_ptr > 0) yy_pop_state(yyscanner); BEGIN(INITIAL); KATANA_TOKEN((unsigned char) *yytext)}
 \x00                            {KATANA_TOKEN(KATANA_CSS_INVALIDDIMEN)}
 .                               {KATANA_TOKEN((unsigned char) *yytext)}
 

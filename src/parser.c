@@ -109,7 +109,8 @@ KatanaOutput *katana_parse (const char *str, size_t len, KatanaParserMode mode) 
 
     switch (mode) {
         case KatanaParserModeStylesheet:
-            return katana_parse_buffer((yyconst char *) str, len, mode, 0);
+            return katana_parse_buffer((yyconst char *)
+            str, len, mode, 0);
         case KatanaParserModeRule:
         case KatanaParserModeKeyframeRule:
         case KatanaParserModeKeyframeKeyList:
@@ -321,6 +322,7 @@ KatanaStylesheet *katana_new_stylesheet (KatanaParser *parser) {
     stylesheet->encoding = nullptr;
     katana_array_init(parser, 0, &stylesheet->rules);
     katana_array_init(parser, 0, &stylesheet->imports);
+    katana_array_init(parser, 0, &stylesheet->namespaces);
     return stylesheet;
 }
 
@@ -364,8 +366,8 @@ void katana_add_nested_rule (KatanaParser *parser, KatanaRule *rule) {
 }
 
 KatanaSelector *katana_prepend_combinator_to_selector ([[maybe_unused]] KatanaParser *parser,
-                                                      KatanaSelectorRelation rel,
-                                                      KatanaSelector *sel) {
+                                                       KatanaSelectorRelation rel,
+                                                       KatanaSelector *sel) {
     if (nullptr == sel)
         return nullptr;
     KatanaSelector *end = sel;
@@ -402,10 +404,18 @@ KatanaRule *katana_new_style_rule (KatanaParser *parser, KatanaArray *selectors)
     return (KatanaRule *) rule;
 }
 
-void katana_add_namespace ([[maybe_unused]] KatanaParser *parser,
-                           [[maybe_unused]] KatanaParserString *prefix,
-                           [[maybe_unused]] KatanaParserString *uri) {
-    // TODO: No need for right now
+KatanaRule *katana_new_namespace_rule (KatanaParser *parser, const KatanaParserString *prefix,
+                                       const KatanaParserString *uri) {
+    KatanaNamespaceRule *rule = katana_parser_allocate(parser, sizeof(KatanaNamespaceRule));
+    rule->base.name = "namespace";
+    rule->base.type = KatanaRuleNamespace;
+    rule->prefix = (nullptr != prefix && nullptr != prefix->data && prefix->length > 0)
+                       ? katana_string_to_characters(parser, prefix)
+                       : nullptr;
+    rule->uri = (nullptr != uri && nullptr != uri->data)
+                    ? katana_string_to_characters(parser, uri)
+                    : nullptr;
+    return (KatanaRule *) rule;
 }
 
 KatanaRule *katana_new_font_face (KatanaParser *parser) {
@@ -455,11 +465,19 @@ void katana_set_charset (KatanaParser *parser, KatanaParserString *charset) {
     parser->output->stylesheet->encoding = katana_string_to_characters(parser, charset);
 }
 
-KatanaRule *katana_new_import_rule (KatanaParser *parser, KatanaParserString *href, KatanaArray *media) {
+KatanaRule *katana_new_import_rule (KatanaParser *parser, KatanaParserString *href,
+                                    const KatanaParserString *layer, const KatanaParserString *supports,
+                                    KatanaArray *media) {
     KatanaImportRule *rule = katana_parser_allocate(parser, sizeof(KatanaImportRule));
     rule->base.name = "import";
     rule->base.type = KatanaRuleImport;
     rule->href = katana_string_to_characters(parser, href);
+    rule->layer = (nullptr != layer && nullptr != layer->data)
+                      ? katana_string_to_characters(parser, layer)
+                      : nullptr;
+    rule->supports = (nullptr != supports && nullptr != supports->data)
+                         ? katana_string_to_characters(parser, supports)
+                         : nullptr;
     rule->medias = media;
     return (KatanaRule *) rule;
 }
@@ -530,6 +548,20 @@ KatanaValue *katana_new_function_value (KatanaParser *parser, KatanaParserString
 KatanaValue *katana_new_list_value (KatanaParser *parser, KatanaArray *list) {
     KatanaValue *value = katana_new_value(parser);
     value->unit = KATANA_VALUE_PARSER_LIST;
+    value->list = list;
+    return value;
+}
+
+KatanaValue *katana_new_bracket_list_value (KatanaParser *parser, KatanaArray *list) {
+    KatanaValue *value = katana_new_value(parser);
+    value->unit = KATANA_VALUE_PARSER_BRACKET_LIST;
+    value->list = list;
+    return value;
+}
+
+KatanaValue *katana_new_brace_block_value (KatanaParser *parser, KatanaArray *list) {
+    KatanaValue *value = katana_new_value(parser);
+    value->unit = KATANA_VALUE_PARSER_BRACE_BLOCK;
     value->list = list;
     return value;
 }
@@ -696,12 +728,88 @@ KatanaParserString katana_supports_selector_to_string (KatanaParser *parser, con
     return buf;
 }
 
+KatanaParserString katana_supports_func_arg_to_string (KatanaParser *parser, const KatanaParserString *fn,
+                                                       const KatanaParserString *arg, bool is_string) {
+    KatanaParserString buf;
+    katana_string_init(parser, &buf);
+    if (nullptr != fn)
+        katana_string_append_len(parser, fn->data, fn->length, &buf);
+    if (nullptr != arg) {
+        if (is_string) {
+            const char *s = katana_string_to_characters(parser, arg);
+            if (nullptr != s) {
+                katana_string_append_css_string(parser, s, &buf);
+                katana_parser_deallocate(parser, (void *) s);
+            }
+        } else {
+            katana_string_append_len(parser, arg->data, arg->length, &buf);
+        }
+    }
+    katana_string_append_char(parser, ')', &buf);
+    return buf;
+}
+
+KatanaParserString katana_container_style_to_string (KatanaParser *parser, const KatanaParserString *fn,
+                                                     const KatanaParserString *inner) {
+    KatanaParserString buf;
+    katana_string_init(parser, &buf);
+    if (nullptr != fn)
+        katana_string_append_len(parser, fn->data, fn->length, &buf);
+    else
+        katana_string_append_characters(parser, "style(", &buf);
+    if (nullptr != inner)
+        katana_string_append_len(parser, inner->data, inner->length, &buf);
+    katana_string_append_char(parser, ')', &buf);
+    return buf;
+}
+
+KatanaParserString katana_container_style_prop_to_string (KatanaParser *parser, const KatanaParserString *prop,
+                                                          KatanaArray *values, bool important) {
+    KatanaParserString buf;
+    katana_string_init(parser, &buf);
+    if (nullptr != prop)
+        katana_string_append_len(parser, prop->data, prop->length, &buf);
+    if (nullptr != values) {
+        katana_string_append_characters(parser, ": ", &buf);
+        const char *vstr = katana_stringify_value_list(parser, values);
+        if (nullptr != vstr) {
+            katana_string_append_characters(parser, vstr, &buf);
+            katana_parser_deallocate(parser, (void *) vstr);
+        }
+        if (important)
+            katana_string_append_characters(parser, " !important", &buf);
+    }
+    return buf;
+}
+
+KatanaParserString katana_format_pseudo_arg (KatanaParser *parser, const KatanaParserString *str, bool is_string) {
+    KatanaParserString buf;
+    katana_string_init(parser, &buf);
+    if (nullptr != str) {
+        if (is_string) {
+            const char *s = katana_string_to_characters(parser, str);
+            if (nullptr != s) {
+                katana_string_append_css_string(parser, s, &buf);
+                katana_parser_deallocate(parser, (void *) s);
+            }
+        } else {
+            katana_string_append_len(parser, str->data, str->length, &buf);
+        }
+    }
+    return buf;
+}
+
+KatanaParserString katana_format_page_pseudo (KatanaParser *parser, const KatanaParserString *ident) {
+    return katana_wrap_string(parser, ":", ident, "");
+}
+
 KatanaRule *katana_new_supports_rule (KatanaParser *parser, KatanaParserString *condition, KatanaArray *rules) {
     KatanaSupportsRule *rule = katana_parser_allocate(parser, sizeof(KatanaSupportsRule));
     rule->base.name = "supports";
     rule->base.type = KatanaRuleSupports;
     rule->condition = condition != nullptr ? katana_string_to_characters(parser, condition) : nullptr;
     rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = nullptr;
     return (KatanaRule *) rule;
 }
 
@@ -711,6 +819,237 @@ KatanaRule *katana_new_layer_rule (KatanaParser *parser, KatanaArray *names, Kat
     rule->base.type = KatanaRuleLayer;
     rule->names = names != nullptr ? names : katana_new_array(parser);
     rule->rules = rules;
+    rule->declarations = nullptr;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_container_rule (KatanaParser *parser, const KatanaParserString *name,
+                                       const KatanaParserString *condition, KatanaArray *rules) {
+    KatanaContainerRule *rule = katana_parser_allocate(parser, sizeof(KatanaContainerRule));
+    rule->base.name = "container";
+    rule->base.type = KatanaRuleContainer;
+    rule->name = (nullptr != name && nullptr != name->data && name->length > 0)
+                     ? katana_string_to_characters(parser, name)
+                     : nullptr;
+    rule->condition = condition != nullptr ? katana_string_to_characters(parser, condition) : nullptr;
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = nullptr;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_scope_rule (KatanaParser *parser, KatanaArray *root, KatanaArray *limit, KatanaArray *rules) {
+    KatanaScopeRule *rule = katana_parser_allocate(parser, sizeof(KatanaScopeRule));
+    rule->base.name = "scope";
+    rule->base.type = KatanaRuleScope;
+    rule->root = root;
+    rule->limit = limit;
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = nullptr;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_property_rule (KatanaParser *parser, const KatanaParserString *name) {
+    KatanaArray *decls = nullptr;
+    katana_pop_style_body(parser, &decls, nullptr);
+
+    KatanaPropertyRule *rule = katana_parser_allocate(parser, sizeof(KatanaPropertyRule));
+    rule->base.name = "property";
+    rule->base.type = KatanaRuleProperty;
+    rule->name = name != nullptr ? katana_string_to_characters(parser, name) : nullptr;
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_starting_style_rule (KatanaParser *parser, KatanaArray *rules) {
+    KatanaStartingStyleRule *rule = katana_parser_allocate(parser, sizeof(KatanaStartingStyleRule));
+    rule->base.name = "starting-style";
+    rule->base.type = KatanaRuleStartingStyle;
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = nullptr;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_page_margin_rule (KatanaParser *parser, const KatanaParserString *at_name) {
+    KatanaArray *decls = nullptr;
+    katana_pop_style_body(parser, &decls, nullptr);
+
+    KatanaPageMarginRule *rule = katana_parser_allocate(parser, sizeof(KatanaPageMarginRule));
+    rule->base.name = at_name != nullptr ? katana_string_to_characters(parser, at_name) : nullptr;
+    rule->base.type = KatanaRulePageMargin;
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_page_rule (KatanaParser *parser, const KatanaParserString *selector) {
+    KatanaArray *decls = nullptr;
+    KatanaArray *margin_rules = nullptr;
+    katana_pop_style_body(parser, &decls, &margin_rules);
+
+    KatanaPageRule *rule = katana_parser_allocate(parser, sizeof(KatanaPageRule));
+    rule->base.name = "page";
+    rule->base.type = KatanaRulePage;
+    rule->selector = (nullptr != selector && nullptr != selector->data && selector->length > 0)
+                         ? katana_string_to_characters(parser, selector)
+                         : nullptr;
+    rule->declarations = decls;
+    rule->margin_rules = margin_rules;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_counter_style_rule (KatanaParser *parser, const KatanaParserString *name) {
+    KatanaArray *decls = nullptr;
+    katana_pop_style_body(parser, &decls, nullptr);
+
+    KatanaCounterStyleRule *rule = katana_parser_allocate(parser, sizeof(KatanaCounterStyleRule));
+    rule->base.name = "counter-style";
+    rule->base.type = KatanaRuleCounterStyle;
+    rule->name = name != nullptr ? katana_string_to_characters(parser, name) : nullptr;
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_position_try_rule (KatanaParser *parser, const KatanaParserString *name) {
+    KatanaArray *decls = nullptr;
+    katana_pop_style_body(parser, &decls, nullptr);
+
+    KatanaPositionTryRule *rule = katana_parser_allocate(parser, sizeof(KatanaPositionTryRule));
+    rule->base.name = "position-try";
+    rule->base.type = KatanaRulePositionTry;
+    rule->name = name != nullptr ? katana_string_to_characters(parser, name) : nullptr;
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_view_transition_rule (KatanaParser *parser) {
+    KatanaArray *decls = nullptr;
+    katana_pop_style_body(parser, &decls, nullptr);
+
+    KatanaViewTransitionRule *rule = katana_parser_allocate(parser, sizeof(KatanaViewTransitionRule));
+    rule->base.name = "view-transition";
+    rule->base.type = KatanaRuleViewTransition;
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_font_palette_values_rule (KatanaParser *parser, const KatanaParserString *name) {
+    KatanaArray *decls = nullptr;
+    katana_pop_style_body(parser, &decls, nullptr);
+
+    KatanaFontPaletteValuesRule *rule = katana_parser_allocate(parser, sizeof(KatanaFontPaletteValuesRule));
+    rule->base.name = "font-palette-values";
+    rule->base.type = KatanaRuleFontPaletteValues;
+    rule->name = name != nullptr ? katana_string_to_characters(parser, name) : nullptr;
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_font_feature_block_rule (KatanaParser *parser, const KatanaParserString *at_name) {
+    KatanaArray *decls = nullptr;
+    katana_pop_style_body(parser, &decls, nullptr);
+
+    KatanaFontFeatureBlockRule *rule = katana_parser_allocate(parser, sizeof(KatanaFontFeatureBlockRule));
+    rule->base.name = at_name != nullptr ? katana_string_to_characters(parser, at_name) : nullptr;
+    rule->base.type = KatanaRuleFontFeatureBlock;
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_font_feature_values_rule (KatanaParser *parser, KatanaArray *families, KatanaArray *rules) {
+    KatanaFontFeatureValuesRule *rule = katana_parser_allocate(parser, sizeof(KatanaFontFeatureValuesRule));
+    rule->base.name = "font-feature-values";
+    rule->base.type = KatanaRuleFontFeatureValues;
+    rule->families = families != nullptr ? families : katana_new_array(parser);
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_nested_media_rule (KatanaParser *parser, KatanaArray *medias) {
+    KatanaArray *decls = nullptr;
+    KatanaArray *rules = nullptr;
+    katana_pop_style_body(parser, &decls, &rules);
+    if (nullptr == medias)
+        return nullptr;
+
+    KatanaMediaRule *rule = katana_parser_allocate(parser, sizeof(KatanaMediaRule));
+    rule->base.name = "media";
+    rule->base.type = KatanaRuleMedia;
+    rule->medias = medias;
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_nested_supports_rule (KatanaParser *parser, KatanaParserString *condition) {
+    KatanaArray *decls = nullptr;
+    KatanaArray *rules = nullptr;
+    katana_pop_style_body(parser, &decls, &rules);
+
+    KatanaSupportsRule *rule = katana_parser_allocate(parser, sizeof(KatanaSupportsRule));
+    rule->base.name = "supports";
+    rule->base.type = KatanaRuleSupports;
+    rule->condition = condition != nullptr ? katana_string_to_characters(parser, condition) : nullptr;
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_nested_layer_rule (KatanaParser *parser, KatanaArray *names) {
+    KatanaArray *decls = nullptr;
+    KatanaArray *rules = nullptr;
+    katana_pop_style_body(parser, &decls, &rules);
+
+    KatanaLayerRule *rule = katana_parser_allocate(parser, sizeof(KatanaLayerRule));
+    rule->base.name = "layer";
+    rule->base.type = KatanaRuleLayer;
+    rule->names = names != nullptr ? names : katana_new_array(parser);
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_nested_container_rule (KatanaParser *parser, const KatanaParserString *name,
+                                              const KatanaParserString *condition) {
+    KatanaArray *decls = nullptr;
+    KatanaArray *rules = nullptr;
+    katana_pop_style_body(parser, &decls, &rules);
+
+    KatanaContainerRule *rule = katana_parser_allocate(parser, sizeof(KatanaContainerRule));
+    rule->base.name = "container";
+    rule->base.type = KatanaRuleContainer;
+    rule->name = (nullptr != name && nullptr != name->data && name->length > 0)
+                     ? katana_string_to_characters(parser, name)
+                     : nullptr;
+    rule->condition = condition != nullptr ? katana_string_to_characters(parser, condition) : nullptr;
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_nested_scope_rule (KatanaParser *parser, KatanaArray *root, KatanaArray *limit) {
+    KatanaArray *decls = nullptr;
+    KatanaArray *rules = nullptr;
+    katana_pop_style_body(parser, &decls, &rules);
+
+    KatanaScopeRule *rule = katana_parser_allocate(parser, sizeof(KatanaScopeRule));
+    rule->base.name = "scope";
+    rule->base.type = KatanaRuleScope;
+    rule->root = root;
+    rule->limit = limit;
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = decls;
+    return (KatanaRule *) rule;
+}
+
+KatanaRule *katana_new_nested_starting_style_rule (KatanaParser *parser) {
+    KatanaArray *decls = nullptr;
+    KatanaArray *rules = nullptr;
+    katana_pop_style_body(parser, &decls, &rules);
+
+    KatanaStartingStyleRule *rule = katana_parser_allocate(parser, sizeof(KatanaStartingStyleRule));
+    rule->base.name = "starting-style";
+    rule->base.type = KatanaRuleStartingStyle;
+    rule->rules = rules != nullptr ? rules : katana_new_rule_list(parser);
+    rule->declarations = decls;
     return (KatanaRule *) rule;
 }
 
@@ -724,8 +1063,9 @@ katana_new_media_query_range_exp (KatanaParser *parser, KatanaParserString *feat
     KatanaMediaQueryExp *exp = katana_parser_allocate(parser, sizeof(KatanaMediaQueryExp));
     exp->feature = katana_string_to_characters(parser, feature);
     exp->values = values;
-    exp->raw = raw != nullptr ? katana_string_to_characters(parser, raw)
-                              : katana_stringify_value_list(parser, values);
+    exp->raw = raw != nullptr
+                   ? katana_string_to_characters(parser, raw)
+                   : katana_stringify_value_list(parser, values);
     exp->is_range = true;
     exp->is_or = false;
     return exp;
@@ -777,25 +1117,23 @@ katana_new_media_query_paren_exp (KatanaParser *parser, KatanaArray *exps, bool 
     return exp;
 }
 
-static void katana_append_single_value_into (KatanaParser *parser, KatanaValue *val, KatanaParserString *buf) {
-    KatanaArray tmp = {};
-    void *slot = val;
-    tmp.data = &slot;
-    tmp.length = 1;
-    tmp.capacity = 1;
-    const char *s = katana_stringify_value_list(parser, &tmp);
-    if (nullptr != s) {
-        katana_string_append_characters(parser, s, buf);
-        katana_parser_deallocate(parser, (void *) s);
-    }
+KatanaParserString katana_media_query_exp_to_string (KatanaParser *parser, KatanaMediaQueryExp *exp) {
+    KatanaParserString buf;
+    katana_string_init(parser, &buf);
+    katana_format_media_exp_into(parser, exp, &buf);
+    return buf;
 }
 
-KatanaParserString katana_media_range_left_to_string (KatanaParser *parser, KatanaValue *left,
+KatanaParserString katana_media_range_left_to_string (KatanaParser *parser, KatanaArray *left,
                                                       const KatanaParserString *op,
                                                       const KatanaParserString *feature) {
     KatanaParserString buf;
     katana_string_init(parser, &buf);
-    katana_append_single_value_into(parser, left, &buf);
+    const char *lstr = katana_stringify_value_list(parser, left);
+    if (nullptr != lstr) {
+        katana_string_append_characters(parser, lstr, &buf);
+        katana_parser_deallocate(parser, (void *) lstr);
+    }
     katana_string_append_char(parser, ' ', &buf);
     if (nullptr != op)
         katana_string_append_len(parser, op->data, op->length, &buf);
@@ -806,7 +1144,7 @@ KatanaParserString katana_media_range_left_to_string (KatanaParser *parser, Kata
 }
 
 KatanaParserString katana_media_range_right_to_string (KatanaParser *parser, const KatanaParserString *feature,
-                                                       const KatanaParserString *op, KatanaValue *right) {
+                                                       const KatanaParserString *op, KatanaArray *right) {
     KatanaParserString buf;
     katana_string_init(parser, &buf);
     if (nullptr != feature)
@@ -815,18 +1153,26 @@ KatanaParserString katana_media_range_right_to_string (KatanaParser *parser, con
     if (nullptr != op)
         katana_string_append_len(parser, op->data, op->length, &buf);
     katana_string_append_char(parser, ' ', &buf);
-    katana_append_single_value_into(parser, right, &buf);
+    const char *rstr = katana_stringify_value_list(parser, right);
+    if (nullptr != rstr) {
+        katana_string_append_characters(parser, rstr, &buf);
+        katana_parser_deallocate(parser, (void *) rstr);
+    }
     return buf;
 }
 
-KatanaParserString katana_media_range_between_to_string (KatanaParser *parser, KatanaValue *left,
+KatanaParserString katana_media_range_between_to_string (KatanaParser *parser, KatanaArray *left,
                                                          const KatanaParserString *op1,
                                                          const KatanaParserString *feature,
                                                          const KatanaParserString *op2,
-                                                         KatanaValue *right) {
+                                                         KatanaArray *right) {
     KatanaParserString buf;
     katana_string_init(parser, &buf);
-    katana_append_single_value_into(parser, left, &buf);
+    const char *lstr = katana_stringify_value_list(parser, left);
+    if (nullptr != lstr) {
+        katana_string_append_characters(parser, lstr, &buf);
+        katana_parser_deallocate(parser, (void *) lstr);
+    }
     katana_string_append_char(parser, ' ', &buf);
     if (nullptr != op1)
         katana_string_append_len(parser, op1->data, op1->length, &buf);
@@ -837,7 +1183,11 @@ KatanaParserString katana_media_range_between_to_string (KatanaParser *parser, K
     if (nullptr != op2)
         katana_string_append_len(parser, op2->data, op2->length, &buf);
     katana_string_append_char(parser, ' ', &buf);
-    katana_append_single_value_into(parser, right, &buf);
+    const char *rstr = katana_stringify_value_list(parser, right);
+    if (nullptr != rstr) {
+        katana_string_append_characters(parser, rstr, &buf);
+        katana_parser_deallocate(parser, (void *) rstr);
+    }
     return buf;
 }
 
@@ -1086,6 +1436,9 @@ void katana_add_rule (KatanaParser *parser, KatanaRule *rule) {
         case KatanaRuleImport:
             katana_array_add(parser, rule, &parser->output->stylesheet->imports);
             break;
+        case KatanaRuleNamespace:
+            katana_array_add(parser, rule, &parser->output->stylesheet->namespaces);
+            break;
         default:
             katana_array_add(parser, rule, &parser->output->stylesheet->rules);
             break;
@@ -1233,6 +1586,9 @@ void katana_print_stylesheet (KatanaParser *parser, KatanaStylesheet *sheet) {
     for (size_t i = 0; i < sheet->imports.length; ++i) {
         katana_print_rule(parser, sheet->imports.data[i]);
     }
+    for (size_t i = 0; i < sheet->namespaces.length; ++i) {
+        katana_print_rule(parser, sheet->namespaces.data[i]);
+    }
     for (size_t i = 0; i < sheet->rules.length; ++i) {
         katana_print_rule(parser, sheet->rules.data[i]);
     }
@@ -1251,6 +1607,9 @@ void katana_print_rule (KatanaParser *parser, KatanaRule *rule) {
         case KatanaRuleImport:
             katana_print_import_rule(parser, (KatanaImportRule *) rule);
             break;
+        case KatanaRuleNamespace:
+            katana_print_namespace_rule(parser, (KatanaNamespaceRule *) rule);
+            break;
         case KatanaRuleFontFace:
             katana_print_font_face_rule(parser, (KatanaFontFaceRule *) rule);
             break;
@@ -1266,13 +1625,46 @@ void katana_print_rule (KatanaParser *parser, KatanaRule *rule) {
         case KatanaRuleLayer:
             katana_print_layer_rule(parser, (KatanaLayerRule *) rule);
             break;
+        case KatanaRuleContainer:
+            katana_print_container_rule(parser, (KatanaContainerRule *) rule);
+            break;
+        case KatanaRuleScope:
+            katana_print_scope_rule(parser, (KatanaScopeRule *) rule);
+            break;
+        case KatanaRuleProperty:
+            katana_print_property_rule(parser, (KatanaPropertyRule *) rule);
+            break;
+        case KatanaRuleStartingStyle:
+            katana_print_starting_style_rule(parser, (KatanaStartingStyleRule *) rule);
+            break;
+        case KatanaRulePage:
+            katana_print_page_rule(parser, (KatanaPageRule *) rule);
+            break;
+        case KatanaRulePageMargin:
+            katana_print_page_margin_rule(parser, (KatanaPageMarginRule *) rule);
+            break;
+        case KatanaRuleCounterStyle:
+            katana_print_counter_style_rule(parser, (KatanaCounterStyleRule *) rule);
+            break;
+        case KatanaRulePositionTry:
+            katana_print_position_try_rule(parser, (KatanaPositionTryRule *) rule);
+            break;
+        case KatanaRuleViewTransition:
+            katana_print_view_transition_rule(parser, (KatanaViewTransitionRule *) rule);
+            break;
+        case KatanaRuleFontPaletteValues:
+            katana_print_font_palette_values_rule(parser, (KatanaFontPaletteValuesRule *) rule);
+            break;
+        case KatanaRuleFontFeatureValues:
+            katana_print_font_feature_values_rule(parser, (KatanaFontFeatureValuesRule *) rule);
+            break;
+        case KatanaRuleFontFeatureBlock:
+            katana_print_font_feature_block_rule(parser, (KatanaFontFeatureBlockRule *) rule);
+            break;
         case KatanaRuleUnknown:
             if (nullptr != rule->name) {
                 katana_print("%s\n", rule->name);
             }
-            break;
-
-        default:
             break;
     }
 }
@@ -1301,6 +1693,25 @@ static void katana_append_uri_value (KatanaParser *parser, const char *uri, Kata
     katana_string_append_char(parser, ')', buffer);
 }
 
+void katana_print_namespace_rule (KatanaParser *parser, KatanaNamespaceRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@namespace");
+    if (nullptr != rule->prefix && rule->prefix[0] != '\0')
+        katana_print(" %s", rule->prefix);
+    KatanaParserString uri_buf;
+    katana_string_init(parser, &uri_buf);
+    katana_append_uri_value(parser, rule->uri, &uri_buf);
+    const char *uri = katana_string_to_characters(parser, &uri_buf);
+    katana_parser_deallocate(parser, (void *) uri_buf.data);
+    if (nullptr != uri) {
+        katana_print(" %s", uri);
+        katana_parser_deallocate(parser, (void *) uri);
+    }
+    katana_print(";\n");
+}
+
 void katana_print_import_rule (KatanaParser *parser, KatanaImportRule *rule) {
     if (nullptr == rule)
         return;
@@ -1314,6 +1725,15 @@ void katana_print_import_rule (KatanaParser *parser, KatanaImportRule *rule) {
     if (nullptr != uri) {
         katana_print("%s", uri);
         katana_parser_deallocate(parser, (void *) uri);
+    }
+    if (nullptr != rule->layer) {
+        if (rule->layer[0] != '\0')
+            katana_print(" layer(%s)", rule->layer);
+        else
+            katana_print(" layer");
+    }
+    if (nullptr != rule->supports && rule->supports[0] != '\0') {
+        katana_print(" supports(%s)", rule->supports);
     }
     if (nullptr != rule->medias && rule->medias->length > 0) {
         katana_print(" ");
@@ -1493,10 +1913,14 @@ void katana_print_media_rule (KatanaParser *parser, KatanaMediaRule *rule) {
         katana_print_media_list(parser, rule->medias);
     }
 
-    if (nullptr != rule->rules) {
+    if (nullptr != rule->rules || nullptr != rule->declarations) {
         katana_print(" {\n");
-        for (size_t i = 0; i < rule->rules->length; ++i) {
-            katana_print_rule(parser, rule->rules->data[i]);
+        if (nullptr != rule->declarations && rule->declarations->length > 0)
+            katana_print_declaration_list(parser, rule->declarations);
+        if (nullptr != rule->rules) {
+            for (size_t i = 0; i < rule->rules->length; ++i) {
+                katana_print_rule(parser, rule->rules->data[i]);
+            }
         }
         katana_print("}\n");
     } else {
@@ -1512,10 +1936,14 @@ void katana_print_supports_rule (KatanaParser *parser, KatanaSupportsRule *rule)
     if (nullptr != rule->condition && rule->condition[0] != '\0') {
         katana_print(" %s", rule->condition);
     }
-    if (nullptr != rule->rules) {
+    if (nullptr != rule->rules || nullptr != rule->declarations) {
         katana_print(" {\n");
-        for (size_t i = 0; i < rule->rules->length; ++i) {
-            katana_print_rule(parser, rule->rules->data[i]);
+        if (nullptr != rule->declarations && rule->declarations->length > 0)
+            katana_print_declaration_list(parser, rule->declarations);
+        if (nullptr != rule->rules) {
+            for (size_t i = 0; i < rule->rules->length; ++i) {
+                katana_print_rule(parser, rule->rules->data[i]);
+            }
         }
         katana_print("}\n");
     } else {
@@ -1537,15 +1965,179 @@ void katana_print_layer_rule (KatanaParser *parser, KatanaLayerRule *rule) {
             katana_print("%s", name ? name : "");
         }
     }
-    if (nullptr != rule->rules) {
+    if (nullptr != rule->rules || nullptr != rule->declarations) {
         katana_print(" {\n");
-        for (size_t i = 0; i < rule->rules->length; ++i) {
-            katana_print_rule(parser, rule->rules->data[i]);
+        if (nullptr != rule->declarations && rule->declarations->length > 0)
+            katana_print_declaration_list(parser, rule->declarations);
+        if (nullptr != rule->rules) {
+            for (size_t i = 0; i < rule->rules->length; ++i) {
+                katana_print_rule(parser, rule->rules->data[i]);
+            }
         }
         katana_print("}\n");
     } else {
         katana_print(";\n");
     }
+}
+
+void katana_print_container_rule (KatanaParser *parser, KatanaContainerRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@container");
+    if (nullptr != rule->name && rule->name[0] != '\0')
+        katana_print(" %s", rule->name);
+    if (nullptr != rule->condition && rule->condition[0] != '\0')
+        katana_print(" %s", rule->condition);
+    katana_print(" {\n");
+    if (nullptr != rule->declarations && rule->declarations->length > 0)
+        katana_print_declaration_list(parser, rule->declarations);
+    if (nullptr != rule->rules) {
+        for (size_t i = 0; i < rule->rules->length; ++i)
+            katana_print_rule(parser, rule->rules->data[i]);
+    }
+    katana_print("}\n");
+}
+
+void katana_print_scope_rule (KatanaParser *parser, KatanaScopeRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@scope");
+    if (nullptr != rule->root && rule->root->length > 0) {
+        katana_print(" (");
+        katana_print_selector_list(parser, rule->root);
+        katana_print(")");
+    }
+    if (nullptr != rule->limit && rule->limit->length > 0) {
+        katana_print(" to (");
+        katana_print_selector_list(parser, rule->limit);
+        katana_print(")");
+    }
+    katana_print(" {\n");
+    if (nullptr != rule->declarations && rule->declarations->length > 0)
+        katana_print_declaration_list(parser, rule->declarations);
+    if (nullptr != rule->rules) {
+        for (size_t i = 0; i < rule->rules->length; ++i)
+            katana_print_rule(parser, rule->rules->data[i]);
+    }
+    katana_print("}\n");
+}
+
+void katana_print_property_rule (KatanaParser *parser, KatanaPropertyRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@property %s {\n", rule->name ? rule->name : "");
+    katana_print_declaration_list(parser, rule->declarations);
+    katana_print("}\n");
+}
+
+void katana_print_starting_style_rule (KatanaParser *parser, KatanaStartingStyleRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@starting-style {\n");
+    if (nullptr != rule->declarations && rule->declarations->length > 0)
+        katana_print_declaration_list(parser, rule->declarations);
+    if (nullptr != rule->rules) {
+        for (size_t i = 0; i < rule->rules->length; ++i)
+            katana_print_rule(parser, rule->rules->data[i]);
+    }
+    katana_print("}\n");
+}
+
+void katana_print_page_margin_rule (KatanaParser *parser, KatanaPageMarginRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("%s {\n", rule->base.name ? rule->base.name : "@top-center");
+    katana_print_declaration_list(parser, rule->declarations);
+    katana_print("}\n");
+}
+
+void katana_print_page_rule (KatanaParser *parser, KatanaPageRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@page");
+    if (nullptr != rule->selector && rule->selector[0] != '\0')
+        katana_print(" %s", rule->selector);
+    katana_print(" {\n");
+    if (nullptr != rule->declarations && rule->declarations->length > 0)
+        katana_print_declaration_list(parser, rule->declarations);
+    if (nullptr != rule->margin_rules) {
+        for (size_t i = 0; i < rule->margin_rules->length; ++i)
+            katana_print_rule(parser, rule->margin_rules->data[i]);
+    }
+    katana_print("}\n");
+}
+
+void katana_print_counter_style_rule (KatanaParser *parser, KatanaCounterStyleRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@counter-style %s {\n", rule->name ? rule->name : "");
+    katana_print_declaration_list(parser, rule->declarations);
+    katana_print("}\n");
+}
+
+void katana_print_position_try_rule (KatanaParser *parser, KatanaPositionTryRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@position-try %s {\n", rule->name ? rule->name : "");
+    katana_print_declaration_list(parser, rule->declarations);
+    katana_print("}\n");
+}
+
+void katana_print_view_transition_rule (KatanaParser *parser, KatanaViewTransitionRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@view-transition {\n");
+    katana_print_declaration_list(parser, rule->declarations);
+    katana_print("}\n");
+}
+
+void katana_print_font_palette_values_rule (KatanaParser *parser, KatanaFontPaletteValuesRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@font-palette-values %s {\n", rule->name ? rule->name : "");
+    katana_print_declaration_list(parser, rule->declarations);
+    katana_print("}\n");
+}
+
+void katana_print_font_feature_block_rule (KatanaParser *parser, KatanaFontFeatureBlockRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("%s {\n", rule->base.name ? rule->base.name : "@stylistic");
+    katana_print_declaration_list(parser, rule->declarations);
+    katana_print("}\n");
+}
+
+void katana_print_font_feature_values_rule (KatanaParser *parser, KatanaFontFeatureValuesRule *rule) {
+    if (nullptr == rule)
+        return;
+
+    katana_print("@font-feature-values");
+    if (nullptr != rule->families && rule->families->length > 0) {
+        katana_print(" ");
+        for (size_t i = 0; i < rule->families->length; ++i) {
+            if (i > 0)
+                katana_print(", ");
+            const char *fam = rule->families->data[i];
+            katana_print("%s", fam ? fam : "");
+        }
+    }
+    katana_print(" {\n");
+    if (nullptr != rule->rules) {
+        for (size_t i = 0; i < rule->rules->length; ++i)
+            katana_print_rule(parser, rule->rules->data[i]);
+    }
+    katana_print("}\n");
 }
 
 void katana_print_selector (KatanaParser *parser, KatanaSelector *selector) {
@@ -1768,6 +2360,41 @@ static void katana_stringify_value_into (KatanaParser *parser, KatanaValue *valu
         case KATANA_VALUE_VMIN:
         case KATANA_VALUE_VMAX:
         case KATANA_VALUE_FR:
+        case KATANA_VALUE_SVW:
+        case KATANA_VALUE_SVH:
+        case KATANA_VALUE_SVI:
+        case KATANA_VALUE_SVB:
+        case KATANA_VALUE_SVMIN:
+        case KATANA_VALUE_SVMAX:
+        case KATANA_VALUE_LVW:
+        case KATANA_VALUE_LVH:
+        case KATANA_VALUE_LVI:
+        case KATANA_VALUE_LVB:
+        case KATANA_VALUE_LVMIN:
+        case KATANA_VALUE_LVMAX:
+        case KATANA_VALUE_DVW:
+        case KATANA_VALUE_DVH:
+        case KATANA_VALUE_DVI:
+        case KATANA_VALUE_DVB:
+        case KATANA_VALUE_DVMIN:
+        case KATANA_VALUE_DVMAX:
+        case KATANA_VALUE_VI:
+        case KATANA_VALUE_VB:
+        case KATANA_VALUE_CQW:
+        case KATANA_VALUE_CQH:
+        case KATANA_VALUE_CQI:
+        case KATANA_VALUE_CQB:
+        case KATANA_VALUE_CQMIN:
+        case KATANA_VALUE_CQMAX:
+        case KATANA_VALUE_LH:
+        case KATANA_VALUE_RLH:
+        case KATANA_VALUE_CAP:
+        case KATANA_VALUE_RCAP:
+        case KATANA_VALUE_IC:
+        case KATANA_VALUE_RIC:
+        case KATANA_VALUE_REX:
+        case KATANA_VALUE_RCH:
+        case KATANA_VALUE_Q:
             if (value->raw)
                 katana_string_append_characters(parser, value->raw, buffer);
             break;
@@ -1799,6 +2426,7 @@ static void katana_stringify_value_into (KatanaParser *parser, KatanaValue *valu
                 case '!':
                 case ';':
                 case ':':
+                case '.':
                     katana_string_append_char(parser, (char) value->iValue, buffer);
                     break;
                 default:
@@ -1813,6 +2441,20 @@ static void katana_stringify_value_into (KatanaParser *parser, KatanaValue *valu
             katana_string_append_char(parser, '(', buffer);
             katana_stringify_value_list_into(parser, value->list, buffer);
             katana_string_append_char(parser, ')', buffer);
+            break;
+        case KATANA_VALUE_PARSER_BRACKET_LIST:
+            katana_string_append_char(parser, '[', buffer);
+            katana_stringify_value_list_into(parser, value->list, buffer);
+            katana_string_append_char(parser, ']', buffer);
+            break;
+        case KATANA_VALUE_PARSER_BRACE_BLOCK:
+            katana_string_append_char(parser, '{', buffer);
+            if (nullptr != value->list && value->list->length > 0) {
+                katana_string_append_char(parser, ' ', buffer);
+                katana_stringify_value_list_into(parser, value->list, buffer);
+                katana_string_append_char(parser, ' ', buffer);
+            }
+            katana_string_append_char(parser, '}', buffer);
             break;
         case KATANA_VALUE_PARSER_HEXCOLOR:
             katana_string_append_char(parser, '#', buffer);

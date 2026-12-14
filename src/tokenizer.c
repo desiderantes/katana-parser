@@ -131,6 +131,7 @@ int katana_tokenize (KATANASTYPE *lval,
         case KATANA_CSS_CONTAINS:
             break;
         case KATANA_CSS_STRING:
+        case KATANA_CSS_CUSTOM_IDENT:
         case KATANA_CSS_IDENT:
         case KATANA_CSS_NTH:
 
@@ -148,7 +149,13 @@ int katana_tokenize (KATANASTYPE *lval,
         case KATANA_CSS_NOTFUNCTION:
         case KATANA_CSS_HASFUNCTION:
         case KATANA_CSS_SUPPORTS_SELECTOR:
+        case KATANA_CSS_SUPPORTS_FONT_TECH:
+        case KATANA_CSS_SUPPORTS_FONT_FORMAT:
+        case KATANA_CSS_IMPORT_LAYER_FUNC:
+        case KATANA_CSS_IMPORT_SUPPORTS:
+        case KATANA_CSS_CONTAINER_STYLE:
         case KATANA_CSS_CALCFUNCTION:
+        case KATANA_CSS_MATHFUNCTION:
         case KATANA_CSS_HOSTFUNCTION:
         case KATANA_CSS_HOSTCONTEXTFUNCTION:
         case KATANA_CSS_UNICODERANGE:
@@ -164,9 +171,19 @@ int katana_tokenize (KATANASTYPE *lval,
         case KATANA_CSS_MEDIA_SYM:
         case KATANA_CSS_SUPPORTS_SYM:
         case KATANA_CSS_LAYER_SYM:
+        case KATANA_CSS_CONTAINER_SYM:
+        case KATANA_CSS_SCOPE_SYM:
+        case KATANA_CSS_PROPERTY_SYM:
+        case KATANA_CSS_STARTING_STYLE_SYM:
+        case KATANA_CSS_COUNTER_STYLE_SYM:
+        case KATANA_CSS_POSITION_TRY_SYM:
+        case KATANA_CSS_VIEW_TRANSITION_SYM:
+        case KATANA_CSS_FONT_PALETTE_VALUES_SYM:
+        case KATANA_CSS_FONT_FEATURE_VALUES_SYM:
         case KATANA_CSS_FONT_FACE_SYM:
         case KATANA_CSS_CHARSET_SYM:
         case KATANA_CSS_NAMESPACE_SYM:
+        case KATANA_CSS_IMPORT_LAYER:
         case KATANA_CSS_MEDIA_LE:
         case KATANA_CSS_MEDIA_GE:
         case KATANA_CSS_OF:
@@ -182,12 +199,24 @@ int katana_tokenize (KATANASTYPE *lval,
         case KATANA_INTERNAL_SUPPORTS_CONDITION_SYM:
         case KATANA_CSS_KEYFRAMES_SYM:
             break;
+        case KATANA_CSS_SVMIN:
+        case KATANA_CSS_SVMAX:
+        case KATANA_CSS_LVMIN:
+        case KATANA_CSS_LVMAX:
+        case KATANA_CSS_DVMIN:
+        case KATANA_CSS_DVMAX:
+        case KATANA_CSS_CQMIN:
+        case KATANA_CSS_CQMAX:
+            if (length > 0)
+                length--;
+            [[fallthrough]];
         case KATANA_CSS_GRADS:
         case KATANA_CSS_TURNS:
         case KATANA_CSS_VMIN:
         case KATANA_CSS_VMAX:
         case KATANA_CSS_DPPX:
         case KATANA_CSS_DPCM:
+        case KATANA_CSS_RCAP:
             if (length > 0)
                 length--;
             [[fallthrough]];
@@ -196,6 +225,27 @@ int katana_tokenize (KATANASTYPE *lval,
         case KATANA_CSS_KHERTZ:
         case KATANA_CSS_REMS:
         case KATANA_CSS_DPI:
+        case KATANA_CSS_SVW:
+        case KATANA_CSS_SVH:
+        case KATANA_CSS_SVI:
+        case KATANA_CSS_SVB:
+        case KATANA_CSS_LVW:
+        case KATANA_CSS_LVH:
+        case KATANA_CSS_LVI:
+        case KATANA_CSS_LVB:
+        case KATANA_CSS_DVW:
+        case KATANA_CSS_DVH:
+        case KATANA_CSS_DVI:
+        case KATANA_CSS_DVB:
+        case KATANA_CSS_CQW:
+        case KATANA_CSS_CQH:
+        case KATANA_CSS_CQI:
+        case KATANA_CSS_CQB:
+        case KATANA_CSS_RLH:
+        case KATANA_CSS_CAP:
+        case KATANA_CSS_REX:
+        case KATANA_CSS_RCH:
+        case KATANA_CSS_RIC:
             if (length > 0)
                 length--;
             [[fallthrough]];
@@ -212,11 +262,17 @@ int katana_tokenize (KATANASTYPE *lval,
         case KATANA_CSS_PCS:
         case KATANA_CSS_VW:
         case KATANA_CSS_VH:
+        case KATANA_CSS_VI:
+        case KATANA_CSS_VB:
+        case KATANA_CSS_LH:
+        case KATANA_CSS_IC:
         case KATANA_CSS_FR:
             if (length > 0)
                 length--;
             [[fallthrough]];
         case KATANA_CSS_SECS:
+        case KATANA_CSS_Q:
+        case KATANA_CSS_X:
         case KATANA_CSS_PERCENTAGE:
             if (length > 0)
                 length--;
@@ -346,7 +402,7 @@ double katana_characters_to_double (const char *data, size_t length, bool *ok) {
 
     while (i < length && data[i] >= '0' && data[i] <= '9') {
         has_digit = true;
-        uint64_t d = (uint64_t) (data[i] - '0');
+        uint64_t d = (uint64_t)(data[i] - '0');
         if (mant <= (UINT64_MAX - 9u) / 10u) {
             mant = mant * 10u + d;
         } else if (exp10 < 100000) {
@@ -359,7 +415,7 @@ double katana_characters_to_double (const char *data, size_t length, bool *ok) {
         ++i;
         while (i < length && data[i] >= '0' && data[i] <= '9') {
             has_digit = true;
-            uint64_t d = (uint64_t) (data[i] - '0');
+            uint64_t d = (uint64_t)(data[i] - '0');
             if (mant <= (UINT64_MAX - 9u) / 10u) {
                 mant = mant * 10u + d;
                 if (exp10 > -100000)
@@ -414,8 +470,14 @@ static const char *const katana_token_table[] = {
     "KATANA_CSS_SGML_CD", "KATANA_CSS_WHITESPACE", "KATANA_CSS_INCLUDES",
     "KATANA_CSS_DASHMATCH", "KATANA_CSS_BEGINSWITH", "KATANA_CSS_ENDSWITH",
     "KATANA_CSS_CONTAINS", "KATANA_CSS_STRING", "KATANA_CSS_IDENT",
-    "KATANA_CSS_NTH", "KATANA_CSS_OF", "KATANA_CSS_HEX", "KATANA_CSS_IDSEL", "KATANA_CSS_IMPORT_SYM", "KATANA_CSS_PAGE_SYM",
+    "KATANA_CSS_CUSTOM_IDENT",
+    "KATANA_CSS_NTH", "KATANA_CSS_OF", "KATANA_CSS_HEX", "KATANA_CSS_IDSEL", "KATANA_CSS_IMPORT_SYM",
+    "KATANA_CSS_PAGE_SYM",
     "KATANA_CSS_MEDIA_SYM", "KATANA_CSS_SUPPORTS_SYM", "KATANA_CSS_LAYER_SYM",
+    "KATANA_CSS_CONTAINER_SYM", "KATANA_CSS_SCOPE_SYM", "KATANA_CSS_PROPERTY_SYM",
+    "KATANA_CSS_STARTING_STYLE_SYM", "KATANA_CSS_COUNTER_STYLE_SYM",
+    "KATANA_CSS_POSITION_TRY_SYM", "KATANA_CSS_VIEW_TRANSITION_SYM",
+    "KATANA_CSS_FONT_PALETTE_VALUES_SYM", "KATANA_CSS_FONT_FEATURE_VALUES_SYM",
     "KATANA_CSS_FONT_FACE_SYM", "KATANA_CSS_CHARSET_SYM",
     "KATANA_CSS_NAMESPACE_SYM", "KATANA_INTERNAL_DECLS_SYM",
     "KATANA_INTERNAL_DECL_SYM",
@@ -427,9 +489,12 @@ static const char *const katana_token_table[] = {
     "KATANA_CSS_ATKEYWORD", "KATANA_CSS_IMPORTANT_SYM",
     "KATANA_CSS_MEDIA_NOT", "KATANA_CSS_MEDIA_ONLY", "KATANA_CSS_MEDIA_AND",
     "KATANA_CSS_MEDIA_OR", "KATANA_CSS_MEDIA_LE", "KATANA_CSS_MEDIA_GE",
+    "KATANA_CSS_IMPORT_LAYER", "KATANA_CSS_IMPORT_LAYER_FUNC",
+    "KATANA_CSS_IMPORT_SUPPORTS", "KATANA_CSS_CONTAINER_STYLE",
     "KATANA_CSS_SUPPORTS_NOT",
     "KATANA_CSS_SUPPORTS_AND", "KATANA_CSS_SUPPORTS_OR",
-    "KATANA_CSS_SUPPORTS_SELECTOR", "KATANA_CSS_REMS",
+    "KATANA_CSS_SUPPORTS_SELECTOR", "KATANA_CSS_SUPPORTS_FONT_TECH",
+    "KATANA_CSS_SUPPORTS_FONT_FORMAT", "KATANA_CSS_REMS",
     "KATANA_CSS_CHS", "KATANA_CSS_EMS", "KATANA_CSS_EXS",
     "KATANA_CSS_PXS", "KATANA_CSS_CMS", "KATANA_CSS_MMS", "KATANA_CSS_INS",
     "KATANA_CSS_PTS", "KATANA_CSS_PCS", "KATANA_CSS_DEGS", "KATANA_CSS_RADS",
@@ -438,12 +503,22 @@ static const char *const katana_token_table[] = {
     "KATANA_CSS_DIMEN", "KATANA_CSS_INVALIDDIMEN", "KATANA_CSS_PERCENTAGE",
     "KATANA_CSS_FLOATTOKEN", "KATANA_CSS_INTEGER", "KATANA_CSS_VW",
     "KATANA_CSS_VH", "KATANA_CSS_VMIN", "KATANA_CSS_VMAX", "KATANA_CSS_DPPX",
-    "KATANA_CSS_DPI", "KATANA_CSS_DPCM", "KATANA_CSS_FR", "KATANA_CSS_URI",
+    "KATANA_CSS_DPI", "KATANA_CSS_DPCM", "KATANA_CSS_FR",
+    "KATANA_CSS_SVMIN", "KATANA_CSS_SVMAX", "KATANA_CSS_LVMIN",
+    "KATANA_CSS_LVMAX", "KATANA_CSS_DVMIN", "KATANA_CSS_DVMAX",
+    "KATANA_CSS_CQMIN", "KATANA_CSS_CQMAX", "KATANA_CSS_RCAP",
+    "KATANA_CSS_SVW", "KATANA_CSS_SVH", "KATANA_CSS_SVI", "KATANA_CSS_SVB",
+    "KATANA_CSS_LVW", "KATANA_CSS_LVH", "KATANA_CSS_LVI", "KATANA_CSS_LVB",
+    "KATANA_CSS_DVW", "KATANA_CSS_DVH", "KATANA_CSS_DVI", "KATANA_CSS_DVB",
+    "KATANA_CSS_CQW", "KATANA_CSS_CQH", "KATANA_CSS_CQI", "KATANA_CSS_CQB",
+    "KATANA_CSS_RLH", "KATANA_CSS_CAP", "KATANA_CSS_REX", "KATANA_CSS_RCH",
+    "KATANA_CSS_RIC", "KATANA_CSS_VI", "KATANA_CSS_VB", "KATANA_CSS_LH",
+    "KATANA_CSS_IC", "KATANA_CSS_Q", "KATANA_CSS_X", "KATANA_CSS_URI",
     "KATANA_CSS_FUNCTION", "KATANA_CSS_ANYFUNCTION",
     "KATANA_CSS_ISFUNCTION", "KATANA_CSS_WHEREFUNCTION",
     "KATANA_CSS_CUEFUNCTION", "KATANA_CSS_NOTFUNCTION",
     "KATANA_CSS_HASFUNCTION",
-    "KATANA_CSS_CALCFUNCTION",
+    "KATANA_CSS_CALCFUNCTION", "KATANA_CSS_MATHFUNCTION",
     "KATANA_CSS_HOSTFUNCTION",
     "KATANA_CSS_HOSTCONTEXTFUNCTION", "KATANA_CSS_UNICODERANGE"
 };
@@ -454,7 +529,7 @@ static const char *katana_token_string (int tok) {
         return katana_token_table[0];
     }
     if (tok > 257) {
-        size_t idx = (size_t) (tok - 257);
+        size_t idx = (size_t)(tok - 257);
         if (idx < table_len) {
             return katana_token_table[idx];
         }

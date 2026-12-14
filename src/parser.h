@@ -79,7 +79,8 @@ KatanaStylesheet *katana_new_stylesheet (KatanaParser *parser);
 void katana_parser_reset_declarations (KatanaParser *parser);
 
 
-void katana_add_namespace(KatanaParser * parser, KatanaParserString * prefix, KatanaParserString * uri);
+KatanaRule *katana_new_namespace_rule (KatanaParser *parser, const KatanaParserString *prefix,
+                                       const KatanaParserString *uri);
 
 
 KatanaRule *katana_new_font_face (KatanaParser *parser);
@@ -98,7 +99,9 @@ void katana_keyframe_rule_list_add(KatanaParser * parser, KatanaKeyframe * keyfr
 void katana_set_charset(KatanaParser * parser, KatanaParserString * charset);
 
 
-KatanaRule *katana_new_import_rule(KatanaParser * parser, KatanaParserString * href, KatanaArray * media);
+KatanaRule *katana_new_import_rule (KatanaParser *parser, KatanaParserString *href,
+                                    const KatanaParserString *layer, const KatanaParserString *supports,
+                                    KatanaArray *media);
 
 
 KatanaValue *katana_new_value (KatanaParser *parser);
@@ -112,6 +115,8 @@ KatanaValue *katana_new_operator_value (KatanaParser *parser, int value);
 KatanaValue *katana_new_ident_value(KatanaParser * parser, KatanaParserString * value);
 KatanaValue *katana_new_function_value(KatanaParser * parser, KatanaParserString * name, KatanaArray * args);
 KatanaValue *katana_new_list_value(KatanaParser * parser, KatanaArray * list);
+KatanaValue *katana_new_bracket_list_value(KatanaParser * parser, KatanaArray * list);
+KatanaValue *katana_new_brace_block_value(KatanaParser * parser, KatanaArray * list);
 
 void katana_value_set_string(KatanaParser * parser, KatanaValue * value, KatanaParserString * string);
 
@@ -131,34 +136,94 @@ KatanaRule *katana_new_media_rule(KatanaParser * parser, KatanaArray * medias, K
 KatanaRule *katana_new_supports_rule(KatanaParser * parser, KatanaParserString * condition, KatanaArray * rules);
 KatanaRule *katana_new_layer_rule(KatanaParser * parser, KatanaArray * names, KatanaArray * rules);
 
+KatanaRule *katana_new_container_rule (KatanaParser *parser, const KatanaParserString *name,
+                                       const KatanaParserString *condition, KatanaArray *rules);
+
+KatanaRule *katana_new_scope_rule(KatanaParser * parser, KatanaArray * root, KatanaArray * limit, KatanaArray * rules);
+
+KatanaRule *katana_new_property_rule (KatanaParser *parser, const KatanaParserString *name);
+
+KatanaRule *katana_new_starting_style_rule(KatanaParser * parser, KatanaArray * rules);
+
+KatanaRule *katana_new_page_margin_rule (KatanaParser *parser, const KatanaParserString *at_name);
+
+KatanaRule *katana_new_page_rule (KatanaParser *parser, const KatanaParserString *selector);
+
+KatanaRule *katana_new_counter_style_rule (KatanaParser *parser, const KatanaParserString *name);
+
+KatanaRule *katana_new_position_try_rule (KatanaParser *parser, const KatanaParserString *name);
+
+KatanaRule *katana_new_view_transition_rule (KatanaParser *parser);
+
+KatanaRule *katana_new_font_palette_values_rule (KatanaParser *parser, const KatanaParserString *name);
+
+KatanaRule *katana_new_font_feature_block_rule (KatanaParser *parser, const KatanaParserString *at_name);
+
+KatanaRule *katana_new_font_feature_values_rule(KatanaParser * parser, KatanaArray * families, KatanaArray * rules);
+
+KatanaRule *katana_new_nested_media_rule(KatanaParser * parser, KatanaArray * medias);
+KatanaRule *katana_new_nested_supports_rule(KatanaParser * parser, KatanaParserString * condition);
+KatanaRule *katana_new_nested_layer_rule(KatanaParser * parser, KatanaArray * names);
+
+KatanaRule *katana_new_nested_container_rule (KatanaParser *parser, const KatanaParserString *name,
+                                              const KatanaParserString *condition);
+
+KatanaRule *katana_new_nested_scope_rule(KatanaParser * parser, KatanaArray * root, KatanaArray * limit);
+
+KatanaRule *katana_new_nested_starting_style_rule (KatanaParser *parser);
+
 void katana_push_style_body (KatanaParser *parser);
-void katana_pop_style_body (KatanaParser *parser, KatanaArray **out_decls, KatanaArray **out_rules);
-void katana_add_nested_rule (KatanaParser *parser, KatanaRule *rule);
+
+void katana_pop_style_body(KatanaParser * parser, KatanaArray * *out_decls, KatanaArray * *out_rules);
+void katana_add_nested_rule(KatanaParser * parser, KatanaRule * rule);
+
 KatanaSelector *katana_prepend_combinator_to_selector (KatanaParser *parser, KatanaSelectorRelation rel,
-                                                      KatanaSelector *sel);
+                                                       KatanaSelector *sel);
 
 KatanaParserString katana_concat_strings3 (KatanaParser *parser, const KatanaParserString *a,
                                            const char *mid, const KatanaParserString *b);
+
 KatanaParserString katana_wrap_string (KatanaParser *parser, const char *prefix,
                                        const KatanaParserString *mid, const char *suffix);
+
 KatanaParserString katana_supports_decl_to_string (KatanaParser *parser, const KatanaParserString *prop,
                                                    KatanaArray *values, bool important);
+
 KatanaParserString katana_supports_selector_to_string (KatanaParser *parser, const KatanaParserString *fn,
                                                        KatanaArray *selectors);
 
+KatanaParserString katana_supports_func_arg_to_string (KatanaParser *parser, const KatanaParserString *fn,
+                                                       const KatanaParserString *arg, bool is_string);
+
+KatanaParserString katana_container_style_to_string (KatanaParser *parser, const KatanaParserString *fn,
+                                                     const KatanaParserString *inner);
+
+KatanaParserString katana_container_style_prop_to_string (KatanaParser *parser, const KatanaParserString *prop,
+                                                          KatanaArray *values, bool important);
+
+KatanaParserString katana_media_query_exp_to_string(KatanaParser * parser, KatanaMediaQueryExp * exp);
+
+KatanaParserString katana_format_pseudo_arg (KatanaParser *parser, const KatanaParserString *str, bool is_string);
+
+KatanaParserString katana_format_page_pseudo (KatanaParser *parser, const KatanaParserString *ident);
+
 KatanaMediaQueryExp *katana_new_media_query_range_exp (KatanaParser *parser, KatanaParserString *feature,
                                                        KatanaArray *values, const KatanaParserString *raw);
+
 KatanaMediaQueryExp *katana_new_media_query_paren_exp (KatanaParser *parser, KatanaArray *exps, bool negate);
-KatanaParserString katana_media_range_left_to_string (KatanaParser *parser, KatanaValue *left,
+
+KatanaParserString katana_media_range_left_to_string (KatanaParser *parser, KatanaArray *left,
                                                       const KatanaParserString *op,
                                                       const KatanaParserString *feature);
+
 KatanaParserString katana_media_range_right_to_string (KatanaParser *parser, const KatanaParserString *feature,
-                                                       const KatanaParserString *op, KatanaValue *right);
-KatanaParserString katana_media_range_between_to_string (KatanaParser *parser, KatanaValue *left,
+                                                       const KatanaParserString *op, KatanaArray *right);
+
+KatanaParserString katana_media_range_between_to_string (KatanaParser *parser, KatanaArray *left,
                                                          const KatanaParserString *op1,
                                                          const KatanaParserString *feature,
                                                          const KatanaParserString *op2,
-                                                         KatanaValue *right);
+                                                         KatanaArray *right);
 
 
 KatanaArray *katana_new_media_list (KatanaParser *parser);
@@ -192,8 +257,8 @@ KatanaRule *katana_new_unknown_rule(KatanaParser * parser, KatanaParserString * 
 bool katana_new_declaration (KatanaParser *parser, KatanaParserString *name, bool important, KatanaArray *values);
 
 
-KatanaQualifiedName *katana_new_qualified_name(KatanaParser * parser, const KatanaParserString * prefix,
-                                               const KatanaParserString * localName, const KatanaParserString * uri);
+KatanaQualifiedName *katana_new_qualified_name (KatanaParser *parser, const KatanaParserString *prefix,
+                                                const KatanaParserString *localName, const KatanaParserString *uri);
 
 KatanaSelector *katana_new_selector (KatanaParser *parser);
 
@@ -222,8 +287,8 @@ void katana_selector_set_argument(KatanaParser * parser, KatanaSelector * select
 void katana_selector_set_argument_with_number (KatanaParser *parser, KatanaSelector *selector, int sign,
                                                KatanaParserNumber *value);
 
-bool katana_parse_attribute_match_type(KatanaParser * parser, KatanaAttributeMatchType * type,
-                                         const KatanaParserString * attr);
+bool katana_parse_attribute_match_type (KatanaParser *parser, KatanaAttributeMatchType *type,
+                                        const KatanaParserString *attr);
 
 bool katana_selector_is_simple(KatanaParser * parser, KatanaSelector * selector);
 void katana_selector_extract_pseudo_type(KatanaSelector * selector);
@@ -268,6 +333,7 @@ void katana_print (const char *format, ...);
 
 void katana_print_stylesheet(KatanaParser * parser, KatanaStylesheet * sheet);
 void katana_print_rule(KatanaParser * parser, KatanaRule * rule);
+void katana_print_namespace_rule(KatanaParser * parser, KatanaNamespaceRule * rule);
 void katana_print_font_face_rule(KatanaParser * parser, KatanaFontFaceRule * rule);
 void katana_print_import_rule(KatanaParser * parser, KatanaImportRule * rule);
 
@@ -277,6 +343,18 @@ void katana_print_media_list(KatanaParser * parser, KatanaArray * medias);
 void katana_print_media_rule(KatanaParser * parser, KatanaMediaRule * rule);
 void katana_print_supports_rule(KatanaParser * parser, KatanaSupportsRule * rule);
 void katana_print_layer_rule(KatanaParser * parser, KatanaLayerRule * rule);
+void katana_print_container_rule(KatanaParser * parser, KatanaContainerRule * rule);
+void katana_print_scope_rule(KatanaParser * parser, KatanaScopeRule * rule);
+void katana_print_property_rule(KatanaParser * parser, KatanaPropertyRule * rule);
+void katana_print_starting_style_rule(KatanaParser * parser, KatanaStartingStyleRule * rule);
+void katana_print_page_margin_rule(KatanaParser * parser, KatanaPageMarginRule * rule);
+void katana_print_page_rule(KatanaParser * parser, KatanaPageRule * rule);
+void katana_print_counter_style_rule(KatanaParser * parser, KatanaCounterStyleRule * rule);
+void katana_print_position_try_rule(KatanaParser * parser, KatanaPositionTryRule * rule);
+void katana_print_view_transition_rule(KatanaParser * parser, KatanaViewTransitionRule * rule);
+void katana_print_font_palette_values_rule(KatanaParser * parser, KatanaFontPaletteValuesRule * rule);
+void katana_print_font_feature_block_rule(KatanaParser * parser, KatanaFontFeatureBlockRule * rule);
+void katana_print_font_feature_values_rule(KatanaParser * parser, KatanaFontFeatureValuesRule * rule);
 
 void katana_print_keyframes_rule(KatanaParser * parser, KatanaKeyframesRule * rule);
 void katana_print_keyframe(KatanaParser * parser, KatanaKeyframe * keyframe);

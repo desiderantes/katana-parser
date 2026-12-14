@@ -95,6 +95,18 @@ void katana_selector_extract_pseudo_type (KatanaSelector *selector) {
         case KatanaPseudoWebKitCustomElement:
         case KatanaPseudoContent:
         case KatanaPseudoShadow:
+        case KatanaPseudoPlaceholder:
+        case KatanaPseudoMarker:
+        case KatanaPseudoFileSelectorButton:
+        case KatanaPseudoTargetText:
+        case KatanaPseudoPart:
+        case KatanaPseudoSlotted:
+        case KatanaPseudoHighlight:
+        case KatanaPseudoViewTransition:
+        case KatanaPseudoViewTransitionGroup:
+        case KatanaPseudoViewTransitionImagePair:
+        case KatanaPseudoViewTransitionOld:
+        case KatanaPseudoViewTransitionNew:
             element = true;
             break;
         case KatanaPseudoUnknown:
@@ -115,6 +127,27 @@ void katana_selector_extract_pseudo_type (KatanaSelector *selector) {
         case KatanaPseudoIs:
         case KatanaPseudoWhere:
         case KatanaPseudoHas:
+        case KatanaPseudoFocusVisible:
+        case KatanaPseudoFocusWithin:
+        case KatanaPseudoPlaceholderShown:
+        case KatanaPseudoUserValid:
+        case KatanaPseudoUserInvalid:
+        case KatanaPseudoModal:
+        case KatanaPseudoPopoverOpen:
+        case KatanaPseudoDefined:
+        case KatanaPseudoBlank:
+        case KatanaPseudoLocalLink:
+        case KatanaPseudoTargetWithin:
+        case KatanaPseudoCurrent:
+        case KatanaPseudoPlaying:
+        case KatanaPseudoPaused:
+        case KatanaPseudoMuted:
+        case KatanaPseudoBuffering:
+        case KatanaPseudoStalled:
+        case KatanaPseudoOpen:
+        case KatanaPseudoClosed:
+        case KatanaPseudoDir:
+        case KatanaPseudoState:
         case KatanaPseudoAnyLink:
         case KatanaPseudoAutofill:
         case KatanaPseudoHover:
@@ -519,6 +552,10 @@ static unsigned calc_specificity_for_one_selector (const KatanaSelector *selecto
             return 0x100;
 
         case KatanaSelectorMatchPseudoElement:
+            if (selector->pseudo == KatanaPseudoSlotted &&
+                selector->data && selector->data->selectors) {
+                return katana_add_specificity(1, katana_max_selector_specificity(selector->data->selectors));
+            }
             return 1;
 
         case KatanaSelectorMatchTag:
@@ -576,25 +613,36 @@ static const KatanaNameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
     {"-webkit-scrollbar-track-piece", KatanaPseudoScrollbarTrackPiece},
     {"active", KatanaPseudoActive},
     {"after", KatanaPseudoAfter},
+    {"any-link", KatanaPseudoAnyLink},
+    {"autofill", KatanaPseudoAutofill},
     {"backdrop", KatanaPseudoBackdrop},
     {"before", KatanaPseudoBefore},
+    {"blank", KatanaPseudoBlank},
+    {"buffering", KatanaPseudoBuffering},
     {"checked", KatanaPseudoChecked},
+    {"closed", KatanaPseudoClosed},
     {"content", KatanaPseudoContent},
     {"corner-present", KatanaPseudoCornerPresent},
     {"cue", KatanaPseudoWebKitCustomElement},
+    {"current", KatanaPseudoCurrent},
     {"decrement", KatanaPseudoDecrement},
     {"default", KatanaPseudoDefault},
+    {"defined", KatanaPseudoDefined},
     {"disabled", KatanaPseudoDisabled},
     {"double-button", KatanaPseudoDoubleButton},
     {"empty", KatanaPseudoEmpty},
     {"enabled", KatanaPseudoEnabled},
     {"end", KatanaPseudoEnd},
+    {"file-selector-button", KatanaPseudoFileSelectorButton},
     {"first", KatanaPseudoFirstPage},
     {"first-child", KatanaPseudoFirstChild},
     {"first-letter", KatanaPseudoFirstLetter},
     {"first-line", KatanaPseudoFirstLine},
     {"first-of-type", KatanaPseudoFirstOfType},
     {"focus", KatanaPseudoFocus},
+    {"focus-visible", KatanaPseudoFocusVisible},
+    {"focus-within", KatanaPseudoFocusWithin},
+    {"fullscreen", KatanaPseudoFullScreen},
     {"future", KatanaPseudoFutureCue},
     {"horizontal", KatanaPseudoHorizontal},
     {"host", KatanaPseudoHost},
@@ -607,12 +655,22 @@ static const KatanaNameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
     {"last-of-type", KatanaPseudoLastOfType},
     {"left", KatanaPseudoLeftPage},
     {"link", KatanaPseudoLink},
+    {"local-link", KatanaPseudoLocalLink},
+    {"marker", KatanaPseudoMarker},
+    {"modal", KatanaPseudoModal},
+    {"muted", KatanaPseudoMuted},
     {"no-button", KatanaPseudoNoButton},
     {"only-child", KatanaPseudoOnlyChild},
     {"only-of-type", KatanaPseudoOnlyOfType},
+    {"open", KatanaPseudoOpen},
     {"optional", KatanaPseudoOptional},
     {"out-of-range", KatanaPseudoOutOfRange},
     {"past", KatanaPseudoPastCue},
+    {"paused", KatanaPseudoPaused},
+    {"placeholder", KatanaPseudoPlaceholder},
+    {"placeholder-shown", KatanaPseudoPlaceholderShown},
+    {"playing", KatanaPseudoPlaying},
+    {"popover-open", KatanaPseudoPopoverOpen},
     {"read-only", KatanaPseudoReadOnly},
     {"read-write", KatanaPseudoReadWrite},
     {"required", KatanaPseudoRequired},
@@ -622,11 +680,17 @@ static const KatanaNameToPseudoStruct kPseudoTypeWithoutArgumentsMap[] = {
     {"selection", KatanaPseudoSelection},
     {"shadow", KatanaPseudoShadow},
     {"single-button", KatanaPseudoSingleButton},
+    {"stalled", KatanaPseudoStalled},
     {"start", KatanaPseudoStart},
     {"target", KatanaPseudoTarget},
+    {"target-text", KatanaPseudoTargetText},
+    {"target-within", KatanaPseudoTargetWithin},
     {"unresolved", KatanaPseudoUnresolved},
+    {"user-invalid", KatanaPseudoUserInvalid},
+    {"user-valid", KatanaPseudoUserValid},
     {"valid", KatanaPseudoValid},
     {"vertical", KatanaPseudoVertical},
+    {"view-transition", KatanaPseudoViewTransition},
     {"visited", KatanaPseudoVisited},
     {"window-inactive", KatanaPseudoWindowInactive},
 };
@@ -635,7 +699,9 @@ static const KatanaNameToPseudoStruct kPseudoTypeWithArgumentsMap[] = {
     {"-webkit-any(", KatanaPseudoAny},
     {"any(", KatanaPseudoAny},
     {"cue(", KatanaPseudoCue},
+    {"dir(", KatanaPseudoDir},
     {"has(", KatanaPseudoHas},
+    {"highlight(", KatanaPseudoHighlight},
     {"host(", KatanaPseudoHost},
     {"host-context(", KatanaPseudoHostContext},
     {"is(", KatanaPseudoIs},
@@ -645,6 +711,13 @@ static const KatanaNameToPseudoStruct kPseudoTypeWithArgumentsMap[] = {
     {"nth-last-child(", KatanaPseudoNthLastChild},
     {"nth-last-of-type(", KatanaPseudoNthLastOfType},
     {"nth-of-type(", KatanaPseudoNthOfType},
+    {"part(", KatanaPseudoPart},
+    {"slotted(", KatanaPseudoSlotted},
+    {"state(", KatanaPseudoState},
+    {"view-transition-group(", KatanaPseudoViewTransitionGroup},
+    {"view-transition-image-pair(", KatanaPseudoViewTransitionImagePair},
+    {"view-transition-new(", KatanaPseudoViewTransitionNew},
+    {"view-transition-old(", KatanaPseudoViewTransitionOld},
     {"where(", KatanaPseudoWhere},
 };
 

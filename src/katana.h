@@ -60,6 +60,19 @@ typedef enum : uint8_t {
     KatanaRuleSupports,
     KatanaRuleKeyframes,
     KatanaRuleLayer,
+    KatanaRuleNamespace,
+    KatanaRulePage,
+    KatanaRulePageMargin,
+    KatanaRuleContainer,
+    KatanaRuleScope,
+    KatanaRuleProperty,
+    KatanaRuleStartingStyle,
+    KatanaRuleCounterStyle,
+    KatanaRulePositionTry,
+    KatanaRuleViewTransition,
+    KatanaRuleFontPaletteValues,
+    KatanaRuleFontFeatureValues,
+    KatanaRuleFontFeatureBlock,
 } KatanaRuleType;
 
 typedef enum : uint8_t {
@@ -182,7 +195,40 @@ typedef enum : uint8_t {
     KatanaPseudoShadow,
     KatanaPseudoSpatialNavigationFocus,
     KatanaPseudoListBox,
-    KatanaPseudoHas
+    KatanaPseudoHas,
+    KatanaPseudoFocusVisible,
+    KatanaPseudoFocusWithin,
+    KatanaPseudoPlaceholderShown,
+    KatanaPseudoUserValid,
+    KatanaPseudoUserInvalid,
+    KatanaPseudoModal,
+    KatanaPseudoPopoverOpen,
+    KatanaPseudoDefined,
+    KatanaPseudoBlank,
+    KatanaPseudoLocalLink,
+    KatanaPseudoTargetWithin,
+    KatanaPseudoCurrent,
+    KatanaPseudoPlaying,
+    KatanaPseudoPaused,
+    KatanaPseudoMuted,
+    KatanaPseudoBuffering,
+    KatanaPseudoStalled,
+    KatanaPseudoOpen,
+    KatanaPseudoClosed,
+    KatanaPseudoDir,
+    KatanaPseudoState,
+    KatanaPseudoPlaceholder,
+    KatanaPseudoMarker,
+    KatanaPseudoFileSelectorButton,
+    KatanaPseudoTargetText,
+    KatanaPseudoPart,
+    KatanaPseudoSlotted,
+    KatanaPseudoHighlight,
+    KatanaPseudoViewTransition,
+    KatanaPseudoViewTransitionGroup,
+    KatanaPseudoViewTransitionImagePair,
+    KatanaPseudoViewTransitionOld,
+    KatanaPseudoViewTransitionNew
 } KatanaPseudoType;
 
 typedef enum : uint8_t {
@@ -244,6 +290,43 @@ typedef enum : uint8_t {
     KATANA_VALUE_VARIABLE_NAME,
     KATANA_VALUE_PROPERTY_ID,
     KATANA_VALUE_VALUE_ID,
+    KATANA_VALUE_SVW,
+    KATANA_VALUE_SVH,
+    KATANA_VALUE_SVI,
+    KATANA_VALUE_SVB,
+    KATANA_VALUE_SVMIN,
+    KATANA_VALUE_SVMAX,
+    KATANA_VALUE_LVW,
+    KATANA_VALUE_LVH,
+    KATANA_VALUE_LVI,
+    KATANA_VALUE_LVB,
+    KATANA_VALUE_LVMIN,
+    KATANA_VALUE_LVMAX,
+    KATANA_VALUE_DVW,
+    KATANA_VALUE_DVH,
+    KATANA_VALUE_DVI,
+    KATANA_VALUE_DVB,
+    KATANA_VALUE_DVMIN,
+    KATANA_VALUE_DVMAX,
+    KATANA_VALUE_VI,
+    KATANA_VALUE_VB,
+    KATANA_VALUE_CQW,
+    KATANA_VALUE_CQH,
+    KATANA_VALUE_CQI,
+    KATANA_VALUE_CQB,
+    KATANA_VALUE_CQMIN,
+    KATANA_VALUE_CQMAX,
+    KATANA_VALUE_LH,
+    KATANA_VALUE_RLH,
+    KATANA_VALUE_CAP,
+    KATANA_VALUE_RCAP,
+    KATANA_VALUE_IC,
+    KATANA_VALUE_RIC,
+    KATANA_VALUE_REX,
+    KATANA_VALUE_RCH,
+    KATANA_VALUE_Q,
+    KATANA_VALUE_PARSER_BRACKET_LIST,
+    KATANA_VALUE_PARSER_BRACE_BLOCK,
 } KatanaValueUnit;
 
 typedef enum : uint8_t {
@@ -279,6 +362,7 @@ typedef struct {
     const char *encoding;
     KatanaArray /* KatanaRule */ rules;
     KatanaArray /* KatanaImportRule */ imports;
+    KatanaArray /* KatanaNamespaceRule */ namespaces;
 } KatanaStylesheet;
 
 typedef struct {
@@ -310,6 +394,15 @@ typedef struct {
 } KatanaFontFaceRule;
 
 /**
+ * The `@namespace` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    const char *prefix;
+    const char *uri;
+} KatanaNamespaceRule;
+
+/**
  * The `@import` at-rule.
  */
 typedef struct {
@@ -318,6 +411,14 @@ typedef struct {
      * The part following `@import `
      */
     const char *href;
+    /**
+     * Optional cascade layer name (`""` for anonymous `layer`, NULL if omitted)
+     */
+    const char *layer;
+    /**
+     * Optional `@import ... supports(...)` condition string (NULL if omitted)
+     */
+    const char *supports;
     /**
      * The media list belonging to this import rule
      */
@@ -356,6 +457,7 @@ typedef struct {
      at-rule types.
      */
     KatanaArray * /* KatanaRule */ rules;
+    KatanaArray * /* KatanaDeclaration */ declarations; /* non-NULL only when nested directly with decls */
 } KatanaMediaRule;
 
 /**
@@ -365,6 +467,7 @@ typedef struct {
     KatanaRule base;
     const char *condition;
     KatanaArray * /* KatanaRule */ rules;
+    KatanaArray * /* KatanaDeclaration */ declarations;
 } KatanaSupportsRule;
 
 /**
@@ -374,7 +477,118 @@ typedef struct {
     KatanaRule base;
     KatanaArray * /* const char * */ names;
     KatanaArray * /* KatanaRule */ rules; /* NULL for statement form `@layer a, b;` */
+    KatanaArray * /* KatanaDeclaration */ declarations;
 } KatanaLayerRule;
+
+/**
+ * The `@container` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    const char *name;
+    const char *condition;
+    KatanaArray * /* KatanaRule */ rules;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaContainerRule;
+
+/**
+ * The `@scope` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    KatanaArray * /* KatanaSelector */ root;
+    KatanaArray * /* KatanaSelector */ limit;
+    KatanaArray * /* KatanaRule */ rules;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaScopeRule;
+
+/**
+ * The `@property` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    const char *name;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaPropertyRule;
+
+/**
+ * The `@starting-style` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    KatanaArray * /* KatanaRule */ rules;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaStartingStyleRule;
+
+/**
+ * A `@top-center` / margin box rule inside `@page`.
+ */
+typedef struct {
+    KatanaRule base;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaPageMarginRule;
+
+/**
+ * The `@page` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    const char *selector;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+    KatanaArray * /* KatanaPageMarginRule */ margin_rules;
+} KatanaPageRule;
+
+/**
+ * The `@counter-style` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    const char *name;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaCounterStyleRule;
+
+/**
+ * The `@position-try` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    const char *name;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaPositionTryRule;
+
+/**
+ * The `@view-transition` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaViewTransitionRule;
+
+/**
+ * The `@font-palette-values` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    const char *name;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaFontPaletteValuesRule;
+
+/**
+ * A feature block inside `@font-feature-values` (e.g. `@stylistic { ... }`).
+ */
+typedef struct {
+    KatanaRule base;
+    KatanaArray * /* KatanaDeclaration */ declarations;
+} KatanaFontFeatureBlockRule;
+
+/**
+ * The `@font-feature-values` at-rule.
+ */
+typedef struct {
+    KatanaRule base;
+    KatanaArray * /* const char * */ families;
+    KatanaArray * /* KatanaFontFeatureBlockRule */ rules;
+} KatanaFontFeatureValuesRule;
 
 /**
  * Media Query Exp List

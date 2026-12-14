@@ -64,6 +64,7 @@ static inline unsigned char katana_ascii_tolower (unsigned char c) {
 }
 
 int katana_ascii_strcasecmp (const char *a, const char *b);
+
 int katana_ascii_strncasecmp (const char *a, const char *b, size_t n);
 
 void katana_string_to_lowercase (struct KatanaInternalParser *parser, KatanaParserString *string);
@@ -76,6 +77,7 @@ void katana_string_append_len (struct KatanaInternalParser *parser,
                                const char *str,
                                size_t len,
                                KatanaParserString *output);
+
 void katana_string_append_char (struct KatanaInternalParser *parser, char c, KatanaParserString *output);
 
 // Appends some characters onto the end of the KatanaParserString.
@@ -160,7 +162,7 @@ void *katana_arena_alloc (KatanaArena *arena, size_t size);
 
 void katana_arena_reset (KatanaArena *arena);
 
-void katana_arena_destroy(KatanaArena * arena);
+void katana_arena_destroy (KatanaArena *arena);
 
 #ifdef __cplusplus
 }
