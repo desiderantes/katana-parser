@@ -2466,6 +2466,80 @@ static void test_container_lists_ordering_column_combinator_and_modern_drafts (v
     katana_destroy_output(out);
 }
 
+static void test_cssom_ident_escaping_bom_and_nth_ab (void) {
+    /* #1: CSSOM §2.1 identifier escaping & lossless round-trip */
+    const char *css =
+        ".\\31 a\\:b#\\32 x\\.y[data\\:k=\"v\"] { --t: -\\31 z \\-; animation-name: \\39 foo\\:bar; }\n";
+    KatanaOutput *out = parse_str(css, KatanaParserModeStylesheet);
+    assert(out->stylesheet != nullptr && out->errors.length == 0);
+    assert(out->stylesheet->rules.length == 1);
+
+    char *dumped = dump_to_string(out);
+    assert(dumped != nullptr);
+    assert(strstr(dumped, ".\\31 a\\:b") != nullptr);
+    assert(strstr(dumped, "#\\32 x\\.y") != nullptr);
+    assert(strstr(dumped, "[data\\:k=\"v\"]") != nullptr);
+    assert(strstr(dumped, "-\\31 z \\-") != nullptr);
+    assert(strstr(dumped, "\\39 foo\\:bar") != nullptr);
+
+    const char *body = strchr(dumped, '\n');
+    assert(body != nullptr);
+    KatanaOutput *re = parse_str(body + 1, KatanaParserModeStylesheet);
+    assert(re->stylesheet != nullptr && re->errors.length == 0);
+    assert(re->stylesheet->rules.length == 1);
+    KatanaStyleRule *rsr = re->stylesheet->rules.data[0];
+    KatanaSelector *rsel = rsr->selectors->data[0];
+    assert(rsel->match == KatanaSelectorMatchClass && strcmp(rsel->data->value, "1a:b") == 0);
+    assert(rsel->tagHistory != nullptr && strcmp(rsel->tagHistory->data->value, "2x.y") == 0);
+    KatanaDeclaration *rd1 = rsr->declarations->data[1];
+    KatanaValue *rv1 = rd1->values->data[0];
+    assert(rv1->unit == KATANA_VALUE_IDENT && strcmp(rv1->string, "9foo:bar") == 0);
+    katana_destroy_output(re);
+    free(dumped);
+    katana_destroy_output(out);
+
+    /* #2: UTF-8 BOM stripping in stylesheet and fragment modes */
+    const char *bom_sheet = "\xEF\xBB\xBF@charset \"UTF-8\"; .ok { color: green; }";
+    KatanaOutput *b1 = parse_str(bom_sheet, KatanaParserModeStylesheet);
+    assert(b1->stylesheet != nullptr && b1->errors.length == 0);
+    assert(b1->stylesheet->encoding != nullptr && strcmp(b1->stylesheet->encoding, "UTF-8") == 0);
+    assert(b1->stylesheet->rules.length == 1);
+    katana_destroy_output(b1);
+
+    const char *bom_sel = "\xEF\xBB\xBF.bom-sel";
+    KatanaOutput *b2 = parse_str(bom_sel, KatanaParserModeSelector);
+    assert(b2->errors.length == 0 && b2->selectors != nullptr && b2->selectors->length == 1);
+    KatanaSelector *bs = b2->selectors->data[0];
+    assert(bs->match == KatanaSelectorMatchClass && strcmp(bs->data->value, "bom-sel") == 0);
+    katana_destroy_output(b2);
+
+    /* #4: An+B parsed into KatanaSelectorRareData.bits.nth.{a, b} */
+    static const struct {
+        const char *sel;
+        int a;
+        int b;
+    } nth_cases[] = {
+        { ":nth-child(odd)", 2, 1 },
+        { ":nth-child(even)", 2, 0 },
+        { ":nth-child(5)", 0, 5 },
+        { ":nth-child(-2)", 0, -2 },
+        { ":nth-child(n)", 1, 0 },
+        { ":nth-child(-n+3)", -1, 3 },
+        { ":nth-child(2n + 1)", 2, 1 },
+        { ":nth-last-child(3n - 4 of .a)", 3, -4 },
+        { ":nth-of-type(+4n)", 4, 0 },
+        { ":nth-last-of-type(-3n-1)", -3, -1 },
+    };
+    for (size_t i = 0; i < sizeof(nth_cases) / sizeof(nth_cases[0]); ++i) {
+        KatanaOutput *no = parse_str(nth_cases[i].sel, KatanaParserModeSelector);
+        assert(no->errors.length == 0 && no->selectors != nullptr && no->selectors->length == 1);
+        KatanaSelector *ns = no->selectors->data[0];
+        assert(ns->data->bits.nth.a == nth_cases[i].a);
+        assert(ns->data->bits.nth.b == nth_cases[i].b);
+        katana_destroy_output(no);
+    }
+}
+
 int main (void) {
     test_stylesheet_rules();
     test_fragment_modes();
@@ -2517,6 +2591,7 @@ int main (void) {
     test_syntax3_escapes_preprocessing_bad_tokens_and_var_fallback();
     test_nesting_bare_type_selectors_and_general_enclosed();
     test_container_lists_ordering_column_combinator_and_modern_drafts();
+    test_cssom_ident_escaping_bom_and_nth_ab();
     puts("All katana tests passed.");
     return 0;
 }

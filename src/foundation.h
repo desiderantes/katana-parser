@@ -78,10 +78,15 @@ void katana_string_append_char (struct KatanaInternalParser *parser, char c, Kat
 // Appends some characters onto the end of the KatanaParserString.
 void katana_string_append_characters (struct KatanaInternalParser *parser, const char *str, KatanaParserString *output);
 
-// Appends str as a double-quoted CSS string literal, preserving existing escapes.
+// Appends str as a double-quoted CSS string literal per CSSOM §2.1.
 void katana_string_append_css_string (struct KatanaInternalParser *parser,
                                       const char *str,
                                       KatanaParserString *output);
+
+// Appends str as a CSS identifier per CSSOM §2.1.
+void katana_string_append_css_ident (struct KatanaInternalParser *parser,
+                                     const char *str,
+                                     KatanaParserString *output);
 
 // Prepends some characters at the start of the KatanaParserString.
 void katana_string_prepend_characters (struct KatanaInternalParser *parser, const char *str,

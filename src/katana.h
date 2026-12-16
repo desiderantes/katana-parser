@@ -681,11 +681,6 @@ typedef struct {
     char message[KATANA_ERROR_MESSAGE_SIZE];
 } KatanaError;
 
-// TODO: @document
-// TODO: @page
-// TODO: @supports
-// TODO: custom-at-rule
-
 /**
  * Parser mode
  */

@@ -206,12 +206,23 @@ static char *katana_preprocess_css_input (const char *bytes,
                                           size_t len,
                                           size_t prefix_len,
                                           size_t *out_len) {
-    bool needs_preprocess = false;
-    for (size_t i = prefix_len; i < len; ++i) {
-        unsigned char c = (unsigned char) bytes[i];
-        if (c == '\0' || c == '\r' || c == '\f') {
-            needs_preprocess = true;
-            break;
+    size_t body_start = prefix_len;
+    bool has_bom = (len - body_start >= 3 &&
+                    (unsigned char) bytes[body_start] == 0xEF &&
+                    (unsigned char) bytes[body_start + 1] == 0xBB &&
+                    (unsigned char) bytes[body_start + 2] == 0xBF);
+    if (has_bom) {
+        body_start += 3;
+    }
+
+    bool needs_preprocess = has_bom;
+    if (!needs_preprocess) {
+        for (size_t i = body_start; i < len; ++i) {
+            unsigned char c = (unsigned char) bytes[i];
+            if (c == '\0' || c == '\r' || c == '\f') {
+                needs_preprocess = true;
+                break;
+            }
         }
     }
     if (!needs_preprocess) {
@@ -219,7 +230,7 @@ static char *katana_preprocess_css_input (const char *bytes,
         return nullptr;
     }
 
-    size_t body_len = len - prefix_len;
+    size_t body_len = len - body_start;
     size_t scaled_body;
     size_t cap;
     if (ckd_mul(&scaled_body, body_len, 3) || ckd_add(&cap, prefix_len, scaled_body) || ckd_add(&cap, cap, 1)) {
@@ -237,7 +248,7 @@ static char *katana_preprocess_css_input (const char *bytes,
         memcpy(buf, bytes, prefix_len);
         pos = prefix_len;
     }
-    for (size_t i = prefix_len; i < len; ++i) {
+    for (size_t i = body_start; i < len; ++i) {
         unsigned char c = (unsigned char) bytes[i];
         if (c == '\r') {
             if (i + 1 < len && bytes[i + 1] == '\n')
@@ -1398,24 +1409,16 @@ KatanaSelector *katana_sink_floating_selector ([[maybe_unused]] KatanaParser *pa
 
 KatanaSelector *katana_rewrite_specifier_with_element_name (KatanaParser *parser, KatanaParserString *tag,
                                                             KatanaSelector *specifier) {
-    // TODO: (@QFish) check if css3 support
-    bool supported = true;
-
-    if (supported) {
-        KatanaSelector *prepend = katana_new_selector(parser);
-        prepend->tag = katana_new_qualified_name(parser, nullptr, tag, &parser->default_namespace);
-        prepend->match = KatanaSelectorMatchTag;
-        prepend->tagHistory = katana_sink_floating_selector(parser, specifier);
-        prepend->relation = KatanaSelectorRelationSubSelector;
-        return prepend;
-    }
-
-    return specifier;
+    KatanaSelector *prepend = katana_new_selector(parser);
+    prepend->tag = katana_new_qualified_name(parser, nullptr, tag, &parser->default_namespace);
+    prepend->match = KatanaSelectorMatchTag;
+    prepend->tagHistory = katana_sink_floating_selector(parser, specifier);
+    prepend->relation = KatanaSelectorRelationSubSelector;
+    return prepend;
 }
 
 KatanaSelector *katana_rewrite_specifier_with_namespace_if_needed ([[maybe_unused]] KatanaParser *parser,
                                                                    KatanaSelector *specifiers) {
-    // TODO: @(QFish) add logic
     return specifiers;
 }
 
@@ -1527,7 +1530,6 @@ bool katana_selector_is_simple ([[maybe_unused]] KatanaParser *parser, KatanaSel
 
     if (nullptr == selector->tagHistory)
         return true;
-    // TODO: @(QFish) check more.
     return false;
 }
 
@@ -2526,6 +2528,9 @@ static void katana_stringify_value_into (KatanaParser *parser, KatanaValue *valu
                 katana_string_append_characters(parser, value->raw, buffer);
             break;
         case KATANA_VALUE_IDENT:
+            if (value->string)
+                katana_string_append_css_ident(parser, value->string, buffer);
+            break;
         case KATANA_VALUE_DIMENSION:
         case KATANA_VALUE_UNICODE_RANGE:
             if (value->string)

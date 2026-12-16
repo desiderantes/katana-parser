@@ -166,6 +166,42 @@ void katana_string_append_css_string (struct KatanaInternalParser *parser,
     katana_string_append_char(parser, '"', output);
 }
 
+void katana_string_append_css_ident (struct KatanaInternalParser *parser,
+                                     const char *str,
+                                     KatanaParserString *output) {
+    static const char kHexDigits[] = "0123456789abcdef";
+    if (nullptr == str || str[0] == '\0')
+        return;
+
+    const unsigned char *p = (const unsigned char *) str;
+    size_t len = strlen(str);
+    for (size_t i = 0; i < len; ++i) {
+        unsigned char c = p[i];
+        bool is_first = (i == 0);
+        bool is_second_after_dash = (i == 1 && p[0] == '-');
+        if ((c >= 0x01 && c <= 0x1f) || c == 0x7f ||
+            (is_first && c >= '0' && c <= '9') ||
+            (is_second_after_dash && c >= '0' && c <= '9')) {
+            katana_string_append_char(parser, '\\', output);
+            if (c >= 0x10) {
+                katana_string_append_char(parser, kHexDigits[(unsigned) c >> 4u], output);
+            }
+            katana_string_append_char(parser, kHexDigits[(unsigned) c & 0x0fu], output);
+            katana_string_append_char(parser, ' ', output);
+        } else if (is_first && len == 1 && c == '-') {
+            katana_string_append_characters(parser, "\\-", output);
+        } else if (c >= 0x80 || c == '-' || c == '_' ||
+                   (c >= '0' && c <= '9') ||
+                   (c >= 'a' && c <= 'z') ||
+                   (c >= 'A' && c <= 'Z')) {
+            katana_string_append_char(parser, (char) c, output);
+        } else {
+            katana_string_append_char(parser, '\\', output);
+            katana_string_append_char(parser, (char) c, output);
+        }
+    }
+}
+
 int katana_ascii_strcasecmp (const char *a, const char *b) {
     if (a == b) {
         return 0;

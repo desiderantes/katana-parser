@@ -1844,14 +1844,7 @@ simple_selector:
   ;
 
 element_name:
-    KATANA_CSS_IDENT {
-
-        // FIXME: 标签名是否区分大写
-        // if (parser->m_context.isHTMLDocument())
-        //     parser->tokenToLowerCase($1);
-        $$ = $1;
-    
-    }
+    KATANA_CSS_IDENT { $$ = $1; }
   | KATANA_CSS_NESTED_IDENT { $$ = $1; }
   | '*' { $$ = kKatanaAsteriskString; }
   ;

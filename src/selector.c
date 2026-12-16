@@ -25,17 +25,87 @@
  */
 
 #include "selector.h"
+#include <limits.h>
 #include <string.h>
 #include <assert.h>
 
-// Refs:
-// http://www.w3.org/TR/css3-selectors/
-//
-
 static KatanaPseudoType name_to_pseudo_type (const char *name, bool hasArguments);
 
+static int katana_clamp_i64_to_int (int64_t v) {
+    if (v > INT_MAX)
+        return INT_MAX;
+    if (v < INT_MIN)
+        return INT_MIN;
+    return (int) v;
+}
+
+static void katana_selector_parse_nth (KatanaSelector *selector) {
+    if (nullptr == selector || nullptr == selector->data || nullptr == selector->data->argument)
+        return;
+
+    const char *p = selector->data->argument;
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' || *p == '\f')
+        ++p;
+
+    if (katana_ascii_strcasecmp(p, "odd") == 0) {
+        selector->data->bits.nth.a = 2;
+        selector->data->bits.nth.b = 1;
+        return;
+    }
+    if (katana_ascii_strcasecmp(p, "even") == 0) {
+        selector->data->bits.nth.a = 2;
+        selector->data->bits.nth.b = 0;
+        return;
+    }
+
+    int64_t sign = 1;
+    if (*p == '+') {
+        ++p;
+    } else if (*p == '-') {
+        sign = -1;
+        ++p;
+    }
+
+    bool has_digits = false;
+    int64_t num = 0;
+    while (*p >= '0' && *p <= '9') {
+        has_digits = true;
+        if (num <= INT_MAX)
+            num = num * 10 + (*p - '0');
+        ++p;
+    }
+
+    if (*p != 'n' && *p != 'N') {
+        selector->data->bits.nth.a = 0;
+        selector->data->bits.nth.b = katana_clamp_i64_to_int(sign * num);
+        return;
+    }
+
+    int64_t a = has_digits ? (sign * num) : sign;
+    ++p;
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' || *p == '\f')
+        ++p;
+
+    int64_t b = 0;
+    if (*p == '+' || *p == '-') {
+        int64_t b_sign = (*p == '-') ? -1 : 1;
+        ++p;
+        while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' || *p == '\f')
+            ++p;
+        int64_t b_num = 0;
+        while (*p >= '0' && *p <= '9') {
+            if (b_num <= INT_MAX)
+                b_num = b_num * 10 + (*p - '0');
+            ++p;
+        }
+        b = b_sign * b_num;
+    }
+
+    selector->data->bits.nth.a = katana_clamp_i64_to_int(a);
+    selector->data->bits.nth.b = katana_clamp_i64_to_int(b);
+}
+
 bool katana_selector_crosses_tree_scopes ([[maybe_unused]] const KatanaSelector *selector) {
-    // TODO: To be supported
     return false;
 }
 
@@ -213,6 +283,13 @@ void katana_selector_extract_pseudo_type (KatanaSelector *selector) {
             selector->match = KatanaSelectorMatchPseudoElement;
     } else if (selector->match == KatanaSelectorMatchPseudoElement && !element)
         selector->pseudo = KatanaPseudoUnknown;
+
+    if (selector->pseudo == KatanaPseudoNthChild ||
+        selector->pseudo == KatanaPseudoNthLastChild ||
+        selector->pseudo == KatanaPseudoNthOfType ||
+        selector->pseudo == KatanaPseudoNthLastOfType) {
+        katana_selector_parse_nth(selector);
+    }
 }
 
 bool katana_selector_matches_pseudo_element (KatanaSelector *selector) {
@@ -362,13 +439,17 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
 
     if (selector->match == KatanaSelectorMatchTag && tag_is_implicit &&
         nullptr != selector->tag && nullptr != selector->tag->local) {
-        if (nullptr == selector->tag->prefix)
-            katana_string_append_characters(parser, selector->tag->local, string);
-        else {
-            katana_string_append_characters(parser, selector->tag->prefix, string);
+        if (nullptr != selector->tag->prefix) {
+            if (strcmp(selector->tag->prefix, "*") == 0)
+                katana_string_append_char(parser, '*', string);
+            else if (selector->tag->prefix[0] != '\0')
+                katana_string_append_css_ident(parser, selector->tag->prefix, string);
             katana_string_append_characters(parser, "|", string);
-            katana_string_append_characters(parser, selector->tag->local, string);
         }
+        if (strcmp(selector->tag->local, "*") == 0)
+            katana_string_append_char(parser, '*', string);
+        else
+            katana_string_append_css_ident(parser, selector->tag->local, string);
     }
 
     const KatanaSelector *cs = selector;
@@ -379,11 +460,11 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
         } else if (cs->match == KatanaSelectorMatchId) {
             katana_string_append_characters(parser, "#", string);
             if (nullptr != cs->data && nullptr != cs->data->value)
-                katana_string_append_characters(parser, cs->data->value, string);
+                katana_string_append_css_ident(parser, cs->data->value, string);
         } else if (cs->match == KatanaSelectorMatchClass) {
             katana_string_append_characters(parser, ".", string);
             if (nullptr != cs->data && nullptr != cs->data->value)
-                katana_string_append_characters(parser, cs->data->value, string);
+                katana_string_append_css_ident(parser, cs->data->value, string);
         } else if (cs->match == KatanaSelectorMatchPseudoClass || cs->match == KatanaSelectorMatchPagePseudoClass) {
             katana_string_append_characters(parser, ":", string);
             if (nullptr != cs->data && nullptr != cs->data->value)
@@ -397,11 +478,14 @@ katana_selector_to_string (KatanaParser *parser, KatanaSelector *selector, Katan
         } else if (katana_selector_is_attribute(cs) && nullptr != cs->data && nullptr != cs->data->attribute) {
             katana_string_append_characters(parser, "[", string);
             if (nullptr != cs->data->attribute->prefix) {
-                katana_string_append_characters(parser, cs->data->attribute->prefix, string);
+                if (strcmp(cs->data->attribute->prefix, "*") == 0)
+                    katana_string_append_char(parser, '*', string);
+                else if (cs->data->attribute->prefix[0] != '\0')
+                    katana_string_append_css_ident(parser, cs->data->attribute->prefix, string);
                 katana_string_append_characters(parser, "|", string);
             }
             if (nullptr != cs->data->attribute->local)
-                katana_string_append_characters(parser, cs->data->attribute->local, string);
+                katana_string_append_css_ident(parser, cs->data->attribute->local, string);
             switch (cs->match) {
                 case KatanaSelectorMatchAttributeExact:
                     katana_string_append_characters(parser, "=", string);
