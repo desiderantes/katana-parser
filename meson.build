@@ -1,7 +1,7 @@
 project(
   'katana',
   'c',
-  version: '1.0.0',
+  version: '1.1.0',
   license: 'MIT',
   meson_version: '>= 1.10.0',
   default_options: [
@@ -9,6 +9,8 @@ project(
     'warning_level=1',
   ],
 )
+
+soversion = 1
 
 fs = import('fs')
 
@@ -64,8 +66,8 @@ libkatana = library(
   include_directories: inc,
   c_args: katana_c_args,
   gnu_symbol_visibility: 'hidden',
-  version: '1.0.0',
-  soversion: '1',
+  version: meson.project_version(),
+  soversion: soversion,
   install: not is_subproj,
 )
 

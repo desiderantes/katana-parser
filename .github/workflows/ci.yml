@@ -14,7 +14,8 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip
+          sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip locales
+          sudo locale-gen de_DE.UTF-8
           python3 -m pip install --break-system-packages 'meson>=1.10'
 
       - name: Configure and build (C23)
@@ -41,7 +42,8 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip
+          sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip locales
+          sudo locale-gen de_DE.UTF-8
           python3 -m pip install --break-system-packages 'meson>=1.10'
 
       - name: Build and verify dist tarball
@@ -76,7 +78,8 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip
+          sudo apt-get install -y gcc-14 flex bison ninja-build python3-pip locales
+          sudo locale-gen de_DE.UTF-8
           python3 -m pip install --break-system-packages 'meson>=1.10'
 
       - name: Build libkatana (ASan + UBSan)

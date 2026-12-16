@@ -1419,7 +1419,10 @@ static void test_locale_independent_numbers_and_scientific (void) {
             break;
         }
     }
-    assert(switched);
+    if (!switched) {
+        fprintf(stderr, "skipping comma-decimal locale check: no comma-decimal locale installed\n");
+        return;
+    }
 
     KatanaOutput *loc = parse_str("div { opacity: 0.5; width: 1.75em; z-index: 1e2; }\n", KatanaParserModeStylesheet);
     assert(setlocale(LC_NUMERIC, "C") != nullptr);
