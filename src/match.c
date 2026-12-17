@@ -1,5 +1,7 @@
 /**
- * Copyright (c) 2026 Mario Daniel Ruiz Saavedra
+ * Copyright © 2026 Mario Daniel Ruiz Saavedra <desiderantes93@gmail.com>
+ *
+ * SPDX-License-Identifier: MIT
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -13,10 +15,13 @@
  *
  * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
  * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
- * HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
- * AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
- * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ *
+ * Author: Mario Daniel Ruiz Saavedra <desiderantes93@gmail.com>
  */
 
 #include "katana.h"
@@ -694,6 +699,20 @@ size_t katana_query_all (const KatanaArray *selectors, const void *root,
     size_t count = 0;
     query_all_walk(selectors, root, callbacks, user_data, visitor, visitor_data, &count, 0);
     return count;
+}
+
+const void *katana_closest (const KatanaArray *selectors, const void *node,
+                            const KatanaMatchCallbacks *callbacks, void *user_data,
+                            unsigned *out_specificity) {
+    if (nullptr == selectors || nullptr == node || nullptr == callbacks)
+        return nullptr;
+    int depth = 0;
+    for (const void *cur = node; nullptr != cur && depth <= KATANA_QUERY_MAX_DEPTH; ++depth) {
+        if (katana_match_selector_list(selectors, cur, callbacks, user_data, out_specificity))
+            return cur;
+        cur = (nullptr != callbacks->get_parent) ? callbacks->get_parent(cur, user_data) : nullptr;
+    }
+    return nullptr;
 }
 
 KatanaSelectorKey katana_selector_get_key (const KatanaSelector *selector) {

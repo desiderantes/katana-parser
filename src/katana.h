@@ -736,6 +736,15 @@ size_t katana_query_all (const KatanaArray *selectors, const void *root,
                          KatanaQueryVisitor visitor, void *visitor_data);
 
 /**
+ * Walk upward from `node` (inclusive) via `callbacks->get_parent` and return
+ * the nearest ancestor matching `selectors` (DOM `Element.closest()`), or NULL.
+ */
+[[nodiscard]] KATANA_API
+const void *katana_closest (const KatanaArray *selectors, const void *node,
+                            const KatanaMatchCallbacks *callbacks, void *user_data,
+                            unsigned *out_specificity);
+
+/**
  * Classification of the most selective required key in a selector's rightmost
  * compound, for O(1) rule bucketing (ID > CLASS > TAG > UNIVERSAL).
  */

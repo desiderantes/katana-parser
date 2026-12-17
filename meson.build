@@ -96,4 +96,5 @@ if not is_subproj
   test('katana', test_katana)
 
   executable('css_parsing_tests', 'tests/css_parsing_tests.c', dependencies: katana_dep)
+  executable('bench_selectors', 'tests/bench_selectors.c', dependencies: katana_dep)
 endif

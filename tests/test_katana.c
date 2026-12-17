@@ -2797,6 +2797,23 @@ static void test_selector_matcher (void) {
         katana_destroy_output(q_item);
     }
 
+    /* katana_closest: self match, ancestor match, miss, and null safety */
+    {
+        KatanaOutput *q_self = parse_str("span.badge", KatanaParserModeSelector);
+        KatanaOutput *q_anc = parse_str("div#app", KatanaParserModeSelector);
+        KatanaOutput *q_miss = parse_str("footer", KatanaParserModeSelector);
+        unsigned sp = 0;
+        assert(katana_closest(q_self->selectors, &badge, &cb, nullptr, &sp) == &badge);
+        assert(sp == 0x000101u);
+        assert(katana_closest(q_anc->selectors, &badge, &cb, nullptr, &sp) == &root);
+        assert(sp == 0x010001u);
+        assert(katana_closest(q_miss->selectors, &badge, &cb, nullptr, nullptr) == nullptr);
+        assert(katana_closest(nullptr, &badge, &cb, nullptr, nullptr) == nullptr);
+        katana_destroy_output(q_self);
+        katana_destroy_output(q_anc);
+        katana_destroy_output(q_miss);
+    }
+
     /* katana_selector_get_key: rightmost compound priority ID > CLASS > TAG > UNIVERSAL */
     {
         struct {
