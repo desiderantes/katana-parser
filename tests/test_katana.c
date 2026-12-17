@@ -2543,6 +2543,298 @@ static void test_cssom_ident_escaping_bom_and_nth_ab (void) {
     }
 }
 
+typedef struct TestNode {
+    const char *tag;
+    const char *id;
+    const char *classes;
+    const char *attrs[4][2];
+    const char *pseudos[4];
+    struct TestNode *parent;
+    struct TestNode *prev;
+    struct TestNode *next;
+    struct TestNode *first_child;
+} TestNode;
+
+static const char *tn_get_tag (const void *n, [[maybe_unused]] void *ud) {
+    return ((const TestNode *) n)->tag;
+}
+
+static const char *tn_get_attr (const void *n, const char *name, [[maybe_unused]] void *ud) {
+    const TestNode *tn = n;
+    if (strcmp(name, "id") == 0)
+        return tn->id;
+    if (strcmp(name, "class") == 0)
+        return tn->classes;
+    for (size_t i = 0; i < 4; ++i) {
+        if (tn->attrs[i][0] != nullptr && strcmp(tn->attrs[i][0], name) == 0)
+            return tn->attrs[i][1];
+    }
+    return nullptr;
+}
+
+static bool tn_has_pseudo (const void *n, [[maybe_unused]] KatanaPseudoType pt,
+                           const char *name, [[maybe_unused]] const char *arg,
+                           [[maybe_unused]] void *ud) {
+    const TestNode *tn = n;
+    if (name == nullptr)
+        return false;
+    for (size_t i = 0; i < 4; ++i) {
+        if (tn->pseudos[i] != nullptr && strcmp(tn->pseudos[i], name) == 0)
+            return true;
+    }
+    return false;
+}
+
+static const void *tn_get_parent (const void *n, [[maybe_unused]] void *ud) {
+    return ((const TestNode *) n)->parent;
+}
+
+static const void *tn_get_prev (const void *n, [[maybe_unused]] void *ud) {
+    return ((const TestNode *) n)->prev;
+}
+
+static const void *tn_get_next (const void *n, [[maybe_unused]] void *ud) {
+    return ((const TestNode *) n)->next;
+}
+
+static const void *tn_get_first_child (const void *n, [[maybe_unused]] void *ud) {
+    return ((const TestNode *) n)->first_child;
+}
+
+typedef struct {
+    const KatanaSelector *parent_sel;
+    const KatanaMatchCallbacks *cb;
+} NestCtx;
+
+static bool tn_match_nesting (const void *n, unsigned *out_sp, void *ud) {
+    const NestCtx *ctx = ud;
+    return katana_match_selector(ctx->parent_sel, n, ctx->cb, nullptr, out_sp);
+}
+
+typedef struct {
+    const void *nodes[4];
+    size_t count;
+    size_t limit;
+} TestCollectCtx;
+
+static bool tn_collect_visitor (const void *n, [[maybe_unused]] unsigned sp, void *vd) {
+    TestCollectCtx *c = vd;
+    c->nodes[c->count++] = n;
+    return c->count < c->limit;
+}
+
+static bool match_sel_str (const char *sel_str, const TestNode *node,
+                           const KatanaMatchCallbacks *cb, void *ud, unsigned *out_sp) {
+    KatanaOutput *out = parse_str(sel_str, KatanaParserModeSelector);
+    assert(out->errors.length == 0 && out->selectors != nullptr);
+    bool res = katana_match_selector_list(out->selectors, node, cb, ud, out_sp);
+    katana_destroy_output(out);
+    return res;
+}
+
+static void test_selector_matcher (void) {
+    /* Tree:
+     * <div id="app" class="root main" data-lang="en-US" data-tags="alpha beta" data-url="https://example.org/a.css">
+     *   <header class="item"><span class="badge"></span></header>
+     *   <p class="item active" data-empty=""></p>
+     *   <section class="item"></section>
+     *   <footer class="end"></footer>
+     * </div>
+     */
+    TestNode root = {
+        .tag = "div",
+        .id = "app",
+        .classes = "root main",
+        .attrs = {
+            { "data-lang", "en-US" },
+            { "data-tags", "alpha beta" },
+            { "data-url", "https://example.org/a.css" },
+        },
+        .pseudos = { "active" },
+    };
+    TestNode header = { .tag = "header", .classes = "item", .parent = &root };
+    TestNode badge = { .tag = "span", .classes = "badge", .parent = &header };
+    TestNode para = {
+        .tag = "p",
+        .classes = "item active",
+        .attrs = { { "data-empty", "" } },
+        .pseudos = { "hover" },
+        .parent = &root,
+    };
+    TestNode section = { .tag = "section", .classes = "item", .parent = &root };
+    TestNode footer = { .tag = "footer", .classes = "end", .parent = &root };
+
+    root.first_child = &header;
+    header.first_child = &badge;
+    header.next = &para;
+    para.prev = &header;
+    para.next = &section;
+    section.prev = &para;
+    section.next = &footer;
+    footer.prev = &section;
+
+    const KatanaMatchCallbacks cb = {
+        .get_tag = tn_get_tag,
+        .get_attribute = tn_get_attr,
+        .has_pseudo = tn_has_pseudo,
+        .get_parent = tn_get_parent,
+        .get_prev_sibling = tn_get_prev,
+        .get_next_sibling = tn_get_next,
+        .get_first_child = tn_get_first_child,
+    };
+
+    /* Basic tag, universal, id, class (via get_attribute fallback), case-insensitivity */
+    assert(match_sel_str("DIV#app.root.main", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("*", &badge, &cb, nullptr, nullptr));
+    assert(!match_sel_str(".root.missing", &root, &cb, nullptr, nullptr));
+
+    KatanaMatchCallbacks cs_cb = cb;
+    cs_cb.case_sensitive_tags = true;
+    assert(!match_sel_str("DIV", &root, &cs_cb, nullptr, nullptr));
+    assert(match_sel_str("div", &root, &cs_cb, nullptr, nullptr));
+
+    /* All 7 attribute selectors + case-insensitive flag + empty value edge cases */
+    assert(match_sel_str("[data-lang]", &root, &cb, nullptr, nullptr));
+    assert(!match_sel_str("[data-missing]", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("[data-lang=\"en-US\"]", &root, &cb, nullptr, nullptr));
+    assert(!match_sel_str("[data-lang=\"en-us\"]", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("[data-lang=\"en-us\" i]", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("[data-lang|=\"en\"]", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("[data-tags~=\"beta\"]", &root, &cb, nullptr, nullptr));
+    assert(!match_sel_str("[data-tags~=\"bet\"]", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("[data-url^=\"https://\"]", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("[data-url$=\".css\"]", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("[data-url*=\"EXAMPLE\" i]", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("[data-empty=\"\"]", &para, &cb, nullptr, nullptr));
+    assert(!match_sel_str("[data-empty*=\"\"]", &para, &cb, nullptr, nullptr));
+
+    /* All 4 combinators: descendant, child, direct adjacent, indirect adjacent */
+    assert(match_sel_str("div span.badge", &badge, &cb, nullptr, nullptr));
+    assert(match_sel_str("header > span.badge", &badge, &cb, nullptr, nullptr));
+    assert(!match_sel_str("div > span.badge", &badge, &cb, nullptr, nullptr));
+    assert(match_sel_str("header + p.active", &para, &cb, nullptr, nullptr));
+    assert(!match_sel_str("header + section", &section, &cb, nullptr, nullptr));
+    assert(match_sel_str("header ~ footer.end", &footer, &cb, nullptr, nullptr));
+
+    /* Structural pseudo-classes & An+B (including `of S`) */
+    assert(match_sel_str(":root", &root, &cb, nullptr, nullptr));
+    assert(!match_sel_str(":root", &header, &cb, nullptr, nullptr));
+    assert(match_sel_str(":empty", &para, &cb, nullptr, nullptr));
+    assert(!match_sel_str(":empty", &header, &cb, nullptr, nullptr));
+    assert(match_sel_str(":first-child", &header, &cb, nullptr, nullptr));
+    assert(match_sel_str(":last-child", &footer, &cb, nullptr, nullptr));
+    assert(match_sel_str(":only-child", &badge, &cb, nullptr, nullptr));
+    assert(match_sel_str(":first-of-type", &para, &cb, nullptr, nullptr));
+    assert(match_sel_str(":only-of-type", &para, &cb, nullptr, nullptr));
+    assert(match_sel_str(":nth-child(2)", &para, &cb, nullptr, nullptr));
+    assert(match_sel_str(":nth-child(2n+1)", &section, &cb, nullptr, nullptr));
+    assert(match_sel_str(":nth-child(even of .item)", &para, &cb, nullptr, nullptr));
+    assert(!match_sel_str(":nth-child(even of .item)", &section, &cb, nullptr, nullptr));
+    assert(match_sel_str(":nth-last-child(1)", &footer, &cb, nullptr, nullptr));
+    assert(match_sel_str(":nth-last-child(1 of .item)", &section, &cb, nullptr, nullptr));
+
+    /* Logical pseudo-classes: :is(), :where(), :not(), :has(), and dynamic :hover */
+    unsigned sp_is = 0, sp_where = 0;
+    assert(match_sel_str(":is(p, #app)", &para, &cb, nullptr, &sp_is));
+    assert(match_sel_str(":where(p, #app)", &para, &cb, nullptr, &sp_where));
+    assert(sp_is > sp_where && sp_where == 0);
+    assert(match_sel_str("p:hover:not(.end)", &para, &cb, nullptr, nullptr));
+    assert(!match_sel_str("p:not(.active)", &para, &cb, nullptr, nullptr));
+
+    /* :has() with descendant, child, + and ~ relative selectors */
+    assert(match_sel_str("div:has(.badge)", &root, &cb, nullptr, nullptr));
+    assert(!match_sel_str("div:has(> .badge)", &root, &cb, nullptr, nullptr));
+    assert(match_sel_str("header:has(> .badge)", &header, &cb, nullptr, nullptr));
+    assert(match_sel_str("header:has(+ p.active)", &header, &cb, nullptr, nullptr));
+    assert(!match_sel_str("header:has(+ section)", &header, &cb, nullptr, nullptr));
+    assert(match_sel_str("header:has(~ footer.end)", &header, &cb, nullptr, nullptr));
+
+    /* CSS Nesting `&` callback + specificity accumulation */
+    KatanaOutput *parent_out = parse_str("div#app", KatanaParserModeSelector);
+    KatanaOutput *nested_out = parse_str("&:active", KatanaParserModeSelector);
+    NestCtx nctx = { .parent_sel = parent_out->selectors->data[0], .cb = &cb };
+    KatanaMatchCallbacks nest_cb = cb;
+    nest_cb.match_nesting = tn_match_nesting;
+    unsigned nest_sp = 0;
+    assert(katana_match_selector_list(nested_out->selectors, &root, &nest_cb, &nctx, &nest_sp));
+    /* div#app (0x010001) + :active (0x000100) = 0x010101 */
+    assert(nest_sp == 0x010101u);
+    katana_destroy_output(parent_out);
+    katana_destroy_output(nested_out);
+
+    /* Selector list picks highest matching specificity */
+    unsigned best_sp = 0;
+    assert(match_sel_str("div, #app, .root", &root, &cb, nullptr, &best_sp));
+    assert(best_sp == 0x010000u);
+
+    /* Tree queries: katana_query_first & katana_query_all (document order + early stop) */
+    {
+        KatanaOutput *q_item = parse_str(".item", KatanaParserModeSelector);
+        unsigned first_sp = 0;
+        const void *first = katana_query_first(q_item->selectors, &root, &cb, nullptr, &first_sp);
+        assert(first == &header);
+        assert(first_sp == 0x000100u);
+
+        /* NULL visitor counts all matching nodes */
+        size_t total_items = katana_query_all(q_item->selectors, &root, &cb, nullptr, nullptr, nullptr);
+        assert(total_items == 3);
+
+        /* Visitor returning false stops traversal early */
+        TestCollectCtx all_ctx = { .limit = 4 };
+        size_t n_all = katana_query_all(q_item->selectors, &root, &cb, nullptr,
+                                        tn_collect_visitor, &all_ctx);
+        assert(n_all == 3 && all_ctx.count == 3);
+        assert(all_ctx.nodes[0] == &header);
+        assert(all_ctx.nodes[1] == &para);
+        assert(all_ctx.nodes[2] == &section);
+
+        TestCollectCtx lim_ctx = { .limit = 2 };
+        size_t n_lim = katana_query_all(q_item->selectors, &root, &cb, nullptr,
+                                        tn_collect_visitor, &lim_ctx);
+        assert(n_lim == 2 && lim_ctx.count == 2);
+        assert(lim_ctx.nodes[0] == &header && lim_ctx.nodes[1] == &para);
+
+        katana_destroy_output(q_item);
+    }
+
+    /* katana_selector_get_key: rightmost compound priority ID > CLASS > TAG > UNIVERSAL */
+    {
+        struct {
+            const char *sel;
+            KatanaSelectorKeyKind kind;
+            const char *val;
+        } key_cases[] = {
+            { "div#app.root", KatanaSelectorKeyId, "app" },
+            { "#ancestor > ul li.active:hover", KatanaSelectorKeyClass, "active" },
+            { "#ancestor > header + p:not(.end)", KatanaSelectorKeyTag, "p" },
+            { "#ancestor > *:hover", KatanaSelectorKeyUniversal, nullptr },
+            { ":is(.a, .b)", KatanaSelectorKeyUniversal, nullptr },
+            { "div:is(.a, .b)", KatanaSelectorKeyTag, "div" },
+            { "&.active", KatanaSelectorKeyClass, "active" },
+            { "&", KatanaSelectorKeyUniversal, nullptr },
+        };
+        for (size_t i = 0; i < sizeof(key_cases) / sizeof(key_cases[0]); ++i) {
+            KatanaOutput *ko = parse_str(key_cases[i].sel, KatanaParserModeSelector);
+            assert(ko->errors.length == 0 && ko->selectors != nullptr && ko->selectors->length == 1);
+            KatanaSelectorKey k = katana_selector_get_key(ko->selectors->data[0]);
+            assert(k.kind == key_cases[i].kind);
+            if (key_cases[i].val == nullptr)
+                assert(k.value == nullptr);
+            else
+                assert(k.value != nullptr && strcmp(k.value, key_cases[i].val) == 0);
+            katana_destroy_output(ko);
+        }
+        KatanaSelectorKey nk = katana_selector_get_key(nullptr);
+        assert(nk.kind == KatanaSelectorKeyUniversal && nk.value == nullptr);
+    }
+
+    /* Null safety */
+    assert(!katana_match_selector(nullptr, &root, &cb, nullptr, nullptr));
+    assert(!katana_match_selector_list(nullptr, &root, &cb, nullptr, nullptr));
+    assert(katana_query_first(nullptr, &root, &cb, nullptr, nullptr) == nullptr);
+    assert(katana_query_all(nullptr, &root, &cb, nullptr, nullptr, nullptr) == 0);
+}
+
 int main (void) {
     test_stylesheet_rules();
     test_fragment_modes();
@@ -2595,6 +2887,7 @@ int main (void) {
     test_nesting_bare_type_selectors_and_general_enclosed();
     test_container_lists_ordering_column_combinator_and_modern_drafts();
     test_cssom_ident_escaping_bom_and_nth_ab();
+    test_selector_matcher();
     puts("All katana tests passed.");
     return 0;
 }

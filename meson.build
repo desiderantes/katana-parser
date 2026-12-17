@@ -1,7 +1,7 @@
 project(
   'katana',
   'c',
-  version: '1.1.0',
+  version: '1.2.0',
   license: 'MIT',
   meson_version: '>= 1.10.0',
   default_options: [
@@ -18,6 +18,7 @@ inc = include_directories('src')
 
 katana_sources = files(
   'src/foundation.c',
+  'src/match.c',
   'src/parser.c',
   'src/selector.c',
   'src/tokenizer.c',

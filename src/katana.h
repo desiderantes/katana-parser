@@ -635,6 +635,130 @@ typedef struct KatanaSelector {
 [[nodiscard]] KATANA_API
 unsigned katana_calc_specificity_for_selector (const KatanaSelector *selector);
 
+/**
+ * DOM-agnostic callbacks for `katana_match_selector()` and
+ * `katana_match_selector_list()`. All callbacks are optional (NULL means
+ * "not supported / does not match"); `user_data` is forwarded unchanged.
+ */
+typedef struct {
+    /** Return the element's tag/local name (e.g. "div", "window"), or NULL. */
+    const char *(*get_tag) (const void *node, void *user_data);
+
+    /** Return true if `node` has the given `id` (exact match). If NULL,
+     *  falls back to `get_attribute(node, "id", user_data)`. */
+    bool (*has_id) (const void *node, const char *id, void *user_data);
+
+    /** Return true if `node` has the given CSS class name. If NULL, falls back
+     *  to whitespace-separated token lookup in `get_attribute(node, "class", user_data)`. */
+    bool (*has_class) (const void *node, const char *cls, void *user_data);
+
+    /** Return the value of attribute `name` on `node` (may be "" for empty
+     *  attributes), or NULL if the attribute is absent. */
+    const char *(*get_attribute) (const void *node, const char *name, void *user_data);
+
+    /** Return true if `node` matches a dynamic/state pseudo-class not handled
+     *  structurally (e.g. `:hover`, `:active`, `:disabled`, `:focus`, `:lang`,
+     *  or custom pseudo-classes). `name` has no leading ':'. */
+    bool (*has_pseudo) (const void *node, KatanaPseudoType pseudo, const char *name,
+                        const char *argument, void *user_data);
+
+    /** Return the parent element of `node`, or NULL if `node` is the root. */
+    const void *(*get_parent) (const void *node, void *user_data);
+
+    /** Return the previous element sibling of `node`, or NULL if first. */
+    const void *(*get_prev_sibling) (const void *node, void *user_data);
+
+    /** Return the next element sibling of `node`, or NULL if last. */
+    const void *(*get_next_sibling) (const void *node, void *user_data);
+
+    /** Return the first child element of `node` (used for `:empty` and `:has()`),
+     *  or NULL if `node` has no element children. */
+    const void *(*get_first_child) (const void *node, void *user_data);
+
+    /** Return true if `node` is empty (no element children and no non-empty
+     *  text nodes). If NULL, `:empty` falls back to `get_first_child(node) == NULL`. */
+    bool (*is_empty) (const void *node, void *user_data);
+
+    /** Optional callback for CSS Nesting 1 `&` (`KatanaSelectorMatchNesting`).
+     *  Return true if the enclosing parent selector matches `node`, and
+     *  optionally write the parent's matching specificity to `*out_specificity`. */
+    bool (*match_nesting) (const void *node, unsigned *out_specificity, void *user_data);
+
+    /** Set true for case-sensitive tag matching (e.g. XML/SVG); default false
+     *  uses ASCII case-insensitive tag matching (HTML / UI widgets). */
+    bool case_sensitive_tags;
+} KatanaMatchCallbacks;
+
+/**
+ * Match a single compiled `KatanaSelector` against `node` using `callbacks`.
+ * If `out_specificity` is non-NULL and the selector matches, writes the
+ * effective specificity (including any specificity contributed by `&` nesting).
+ */
+[[nodiscard]] KATANA_API
+bool katana_match_selector (const KatanaSelector *selector, const void *node,
+                            const KatanaMatchCallbacks *callbacks, void *user_data,
+                            unsigned *out_specificity);
+
+/**
+ * Match a selector list (`KatanaArray` of `KatanaSelector*`, e.g. from
+ * `KatanaStyleRule.selectors` or `KatanaOutput.selectors`) against `node`.
+ * Returns true if any selector matches; if `out_specificity` is non-NULL,
+ * writes the highest specificity among all matching selectors.
+ */
+[[nodiscard]] KATANA_API
+bool katana_match_selector_list (const KatanaArray *selectors, const void *node,
+                                 const KatanaMatchCallbacks *callbacks, void *user_data,
+                                 unsigned *out_specificity);
+
+/**
+ * Visitor callback for `katana_query_all()`. Return true to continue traversal,
+ * or false to stop early.
+ */
+typedef bool (*KatanaQueryVisitor) (const void *node, unsigned specificity, void *visitor_data);
+
+/**
+ * Traverse the subtree rooted at `root` (inclusive) in document order and return
+ * the first node matching `selectors`, or NULL if none matches.
+ */
+[[nodiscard]] KATANA_API
+const void *katana_query_first (const KatanaArray *selectors, const void *root,
+                                const KatanaMatchCallbacks *callbacks, void *user_data,
+                                unsigned *out_specificity);
+
+/**
+ * Traverse the subtree rooted at `root` (inclusive) in document order, invoking
+ * `visitor` (if non-NULL) for every node matching `selectors`. Stops early if
+ * `visitor` returns false. Returns the number of matching nodes visited.
+ */
+KATANA_API
+size_t katana_query_all (const KatanaArray *selectors, const void *root,
+                         const KatanaMatchCallbacks *callbacks, void *user_data,
+                         KatanaQueryVisitor visitor, void *visitor_data);
+
+/**
+ * Classification of the most selective required key in a selector's rightmost
+ * compound, for O(1) rule bucketing (ID > CLASS > TAG > UNIVERSAL).
+ */
+typedef enum : uint8_t {
+    KatanaSelectorKeyUniversal = 0,
+    KatanaSelectorKeyTag,
+    KatanaSelectorKeyClass,
+    KatanaSelectorKeyId,
+} KatanaSelectorKeyKind;
+
+typedef struct {
+    KatanaSelectorKeyKind kind;
+    /** Borrowed from the selector's `KatanaOutput` arena, or NULL for UNIVERSAL. */
+    const char *value;
+} KatanaSelectorKey;
+
+/**
+ * Extract the most selective required key from the rightmost compound of
+ * `selector` (e.g. `#app` > `.btn` > `div` > universal).
+ */
+[[nodiscard]] KATANA_API
+KatanaSelectorKey katana_selector_get_key (const KatanaSelector *selector);
+
 typedef struct {
     // property name
     const char *property;
